@@ -651,6 +651,14 @@
         '<div class="stk-news-text">' + E(n.text) + '</div><div class="stk-news-when">' + E(n.when) + '</div></div>';
     });
     h += '<div class="wt-tip">💡 주식은 오를 수도, 내릴 수도 있어요. 한 종목에 모두 넣지 말고 나눠서 투자하면 위험이 줄어요.</div>';
+    h = '<div id="wt-my-tips"></div>' + h;
     box.innerHTML = h;
+    // 🔮 내가 산 다음 정보 (증권회사에서 산 것, 다음 변동 전까지)
+    var who = target();
+    if (who) google.script.run.withSuccessHandler(function (r) {
+      var b = $('wt-my-tips'); if (!b || !r || !r.success || !r.bought.length) return;
+      b.innerHTML = '<div class="wt-info-title">🔮 내가 산 다음 정보 <span style="font-size:12px;color:#94A3B8;font-weight:400;">다음 변동 전까지</span></div>' +
+        r.bought.map(function (x) { return typeof window.stkTipCard === 'function' ? window.stkTipCard(x) : E(x.text); }).join('');
+    }).getStockTips(cc(), who);
   }
 })();

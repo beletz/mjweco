@@ -59,6 +59,7 @@
       renderStockSelect();
       renderHoldings(r.holdings);
       stkCalc();
+      stkTipLoad();
     }).withFailureHandler(function (err) {
       if ($('stk-cards')) $('stk-cards').innerHTML = '<div class="empty-msg">오류: ' + esc(err.message) + '</div>';
     }).getStockMarket(cc(), who);
@@ -85,7 +86,7 @@
 
   // 직접 돌리기 (선생님)
   window.stkRunStep = async function () {
-    if (!await uiConfirm('주식 가격을 지금 한 번 바꿀까요?\n종목마다 정해 둔 변동 폭 안에서 무작위로 오르거나 내려요.\n(% 고정을 켠 종목은 고정한 값만큼 바뀌어요.)')) return;
+    if (!await uiConfirm('주식 가격을 지금 한 번 바꿀까요?\n종목마다 AI가 미리 정해 둔 다음 변동(🔮 정보와 같은 방향)대로 바뀌고, 바로 그다음 변동을 다시 정해요.\n(% 고정을 켠 종목은 고정한 값만큼 바뀌어요.)')) return;
     if (typeof showLoading === 'function') showLoading();
     google.script.run.withSuccessHandler(function (r) {
       if (typeof hideLoading === 'function') hideLoading();
@@ -321,8 +322,55 @@
   window.stkLoadHoldings = function () {
     var who = ($('stk-customer') || {}).value;
     if (!who) { renderHoldings(null); return; }
-    google.script.run.withSuccessHandler(function (r) { if (r && r.success) { market = r; renderStatus(); renderHoldings(r.holdings); } })
+    google.script.run.withSuccessHandler(function (r) { if (r && r.success) { market = r; renderStatus(); renderHoldings(r.holdings); stkTipLoad(); } })
       .getStockMarket(cc(), who);
+  };
+
+  // ── 🔮 다음 정보 사기 (서버 getStockTips · buyStockTip · setStockTipPrice) ──
+  var tipInfo = null;
+  function stkTipLoad() {
+    var list = $('stk-tip-list'); if (!list || !market) return;
+    var sel = $('stk-tip-stock');
+    if (sel) { var keep = sel.value; sel.innerHTML = market.stocks.map(function (s) { return '<option value="' + s.id + '">' + s.emoji + ' ' + esc(s.name) + '</option>'; }).join(''); if (keep) sel.value = keep; }
+    var who = ($('stk-customer') || {}).value || '';
+    google.script.run.withSuccessHandler(function (r) {
+      if (!r || !r.success) return;
+      tipInfo = r;
+      if ($('stk-tip-price-lb')) $('stk-tip-price-lb').textContent = '정보 1개 ' + won(r.price);
+      if ($('stk-tip-price') && document.activeElement !== $('stk-tip-price')) $('stk-tip-price').value = r.price;
+      if (!who) { list.innerHTML = '<div class="empty-msg" style="padding:12px;">고객을 고르면 이번에 산 정보가 보여요.</div>'; return; }
+      list.innerHTML = r.bought.length ? '<div class="stk-tip-title">📂 이번 차례에 산 정보 (다음 변동 전까지)</div>' + r.bought.map(tipCard).join('')
+        : '<div class="empty-msg" style="padding:12px;">이번 차례에 산 정보가 없어요.</div>';
+    }).getStockTips(cc(), who);
+  }
+  function tipCard(x) {
+    var cls = x.up === true ? 'up' : x.up === false ? 'down' : 'flat';
+    return '<div class="stk-tip ' + cls + '"><span class="stk-tip-tag">' + (x.up === true ? '📈 호재' : x.up === false ? '📉 악재' : '➖ 잠잠') + '</span>' +
+      '<div><b>' + x.emoji + ' ' + esc(x.name) + '</b><div class="stk-tip-text">' + esc(x.text) + '</div></div></div>';
+  }
+  window.stkTipCard = tipCard;
+  window.stkTipBuy = async function () {
+    var who = ($('stk-customer') || {}).value, id = ($('stk-tip-stock') || {}).value;
+    if (!who) return alert('먼저 위의 "주식 사고팔기"에서 고객을 골라 주세요.');
+    var s = null; market.stocks.forEach(function (x) { if (x.id === id) s = x; });
+    if (!s) return alert('종목을 골라 주세요.');
+    var price = tipInfo ? tipInfo.price : 0, label = ($('stk-customer').selectedOptions[0] || {}).textContent || who + '번';
+    if (!await uiConfirm('🔮 [다음 정보 사기]\n\n고객: ' + label.split('·')[0].trim() + '\n종목: ' + s.emoji + ' ' + s.name + '\n정보 값: ' + won(price) + '\n\n다음 변동에서 오를지(호재) 내릴지(악재) 알려 주는 정보예요.\n이미 산 정보면 돈을 다시 내지 않고 다시 보여 줘요.')) return;
+    if (typeof showLoading === 'function') showLoading();
+    var operator = (typeof _sno !== 'undefined' && _sno) || '교사';
+    google.script.run.withSuccessHandler(function (r) {
+      if (typeof hideLoading === 'function') hideLoading();
+      if (!r || !r.success) return alert((r && r.msg) || '정보를 사지 못했어요.');
+      stkTipLoad(); stkFillCustomers();
+    }).withFailureHandler(function (err) { if (typeof hideLoading === 'function') hideLoading(); alert('오류: ' + err.message); })
+      .buyStockTip(cc(), operator, who, id);
+  };
+  window.stkTipPriceSave = function () {
+    var v = ($('stk-tip-price') || {}).value;
+    google.script.run.withSuccessHandler(function (r) {
+      if (typeof showToast === 'function') showToast(r && r.success ? '✅ ' + r.msg : '⚠️ ' + ((r && r.msg) || '저장하지 못했어요.'));
+      stkTipLoad();
+    }).setStockTipPrice(cc(), v, typeof _isTeacher !== 'undefined' && _isTeacher === true);
   };
 
   function renderHoldings(hd) {
@@ -446,7 +494,7 @@
   };
 
   window.stockAdminRun = async function () {
-    if (!await uiConfirm('주식 가격을 지금 한 번 바꿀까요?\n종목마다 정해 둔 변동 폭 안에서 무작위로 오르거나 내려요.\n(% 고정을 켠 종목은 고정한 값만큼 바뀌어요.)')) return;
+    if (!await uiConfirm('주식 가격을 지금 한 번 바꿀까요?\n종목마다 AI가 미리 정해 둔 다음 변동(🔮 정보와 같은 방향)대로 바뀌고, 바로 그다음 변동을 다시 정해요.\n(% 고정을 켠 종목은 고정한 값만큼 바뀌어요.)')) return;
     if (typeof showLoading === 'function') showLoading();
     google.script.run.withSuccessHandler(function (r) {
       if (typeof hideLoading === 'function') hideLoading();

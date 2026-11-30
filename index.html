@@ -1524,6 +1524,7 @@
       <div class="stk-ctrl" id="stk-ctrl" style="display:none;">
         <button type="button" class="stk-roll" onclick="stkRunStep()">🎲 직접 돌리기</button>
         <label class="stk-auto"><input type="checkbox" id="stk-auto" onchange="stkSetAuto(this.checked)"> 자동으로 돌리기 <span>(평일 오전 8:45, 토·일 제외)</span></label>
+        <label class="stk-auto">🔮 다음 정보 값 <input type="number" id="stk-tip-price" min="0" style="width:80px;padding:5px 8px;border:2px solid #E2E8F0;border-radius:8px;font-family:inherit;"> 머니 <button type="button" class="btn btn-sm btn-outline" onclick="stkTipPriceSave()">저장</button></label>
         <span class="stk-ctrl-note">👑 선생님만 보여요</span>
       </div>
       <div class="stk-grid">
@@ -1549,6 +1550,16 @@
           <div class="st"><i class="fa-solid fa-newspaper" style="color:var(--orange);"></i> AI 뉴스 <span style="font-size:12px;color:var(--gray);font-weight:600;margin-left:6px;">가격이 크게 움직인 이유</span></div>
           <div id="stk-news"><div class="empty-msg">불러오는 중...</div></div>
         </div>
+      </div>
+      <!-- 🔮 다음 정보 사기 (stock-market.js stkTip*) -->
+      <div class="sc stk-tipbox">
+        <div class="st"><i class="fa-solid fa-wand-magic-sparkles" style="color:#7C3AED;"></i> 🔮 다음 정보 사기 <span id="stk-tip-price-lb" class="pill" style="margin-left:6px;">정보 1개 - 머니</span></div>
+        <div class="info-box">AI가 <b>다음 변동</b>에서 오를지 내릴지 미리 정해 두었어요. 정보를 사면 <b>📈 호재</b>(오를 예정) 또는 <b>📉 악재</b>(내릴 예정) 소식을 알려 줘요. 정보는 <b>다음 변동 전까지만</b> 쓸모 있고, 날마다 내용이 바뀌어요. 고객은 위의 '주식 사고팔기'에서 고른 학생이에요.</div>
+        <div class="stk-tip-row">
+          <select id="stk-tip-stock" class="ci" style="margin-bottom:0;"></select>
+          <button class="sb stk-tip-buy" onclick="stkTipBuy()">🔮 정보 사기</button>
+        </div>
+        <div id="stk-tip-list"><div class="empty-msg" style="padding:12px;">고객을 고르면 이번에 산 정보가 보여요.</div></div>
       </div>
     </div>
     <!-- 탭 2: 복권 -->

@@ -1501,6 +1501,113 @@ var STOCK_NEWS_GOOD = ['{n}의 새 상품이 큰 인기를 끌었어요', '{n}�
 var STOCK_NEWS_BAD  = ['{n}의 새 상품이 기대보다 덜 팔렸어요', '{n}의 공장에 문제가 생겼어요', '{n}의 재료 값이 크게 올랐어요',
                        '{n}에 대한 걱정스러운 소식이 퍼졌어요', '{n}의 경쟁 회사가 더 좋은 상품을 내놓았어요', '{n}의 손님이 줄었어요'];
 
+// 🔮 다음 정보(호재 50 · 악재 50): 다음 변동이 오를 예정이면 호재, 내릴 예정이면 악재. 날마다 다른 문장
+var STOCK_TIPS_GOOD = [
+  "{n}의 신제품 예약이 하루 만에 모두 끝났대요",
+  "{n}이(가) 큰 회사와 함께 일하기로 했대요",
+  "{n}의 이번 달 판매가 지난달보다 훨씬 늘었대요",
+  "{n}의 새 기술이 상을 받았대요",
+  "{n}에 투자하고 싶다는 사람이 많아졌대요",
+  "{n}의 상품이 TV에 소개됐대요",
+  "{n}이(가) 새 공장을 지어 더 많이 만들 수 있게 됐대요",
+  "{n}의 손님 만족도가 1등을 했대요",
+  "{n}이(가) 해외 수출을 시작한대요",
+  "{n}의 인기 캐릭터가 큰 화제래요",
+  "{n}의 재료 값이 내려가 이익이 늘 거래요",
+  "{n}이(가) 새 가게를 열었대요",
+  "{n}의 앱 내려받기가 크게 늘었대요",
+  "{n}의 사장님이 좋은 계획을 발표했대요",
+  "{n}이(가) 경쟁 회사보다 앞서 나갔대요",
+  "{n}의 상품이 학생들 사이에서 유행이래요",
+  "{n}이(가) 착한 회사 상을 받았대요",
+  "{n}의 주문이 밀려 공장이 바쁘대요",
+  "{n}이(가) 새로운 특허를 얻었대요",
+  "{n}의 신상품 후기가 칭찬 일색이래요",
+  "{n}의 이익이 예상보다 많이 나왔대요",
+  "{n}이(가) 유명 연예인과 광고를 찍었대요",
+  "{n}의 기술로 문제를 해결했다는 소식이에요",
+  "{n}에 큰 상금이 걸린 대회에서 우승했대요",
+  "{n}의 상품이 품절 행진이래요",
+  "{n}이(가) 빚을 모두 갚았대요",
+  "{n}의 직원들이 멋진 아이디어를 냈대요",
+  "{n}의 회원 수가 두 배가 됐대요",
+  "{n}이(가) 새로운 시장에 진출한대요",
+  "{n}의 배달이 더 빨라져 손님이 늘었대요",
+  "{n}의 친환경 상품이 큰 관심을 받고 있대요",
+  "{n}이(가) 정부의 지원을 받게 됐대요",
+  "{n}의 새 서비스가 문을 열자마자 인기래요",
+  "{n}의 공장 기계가 더 좋아졌대요",
+  "{n}이(가) 축제의 공식 후원사가 됐대요",
+  "{n}의 상품 가격을 올려도 잘 팔린대요",
+  "{n}의 연구팀이 놀라운 발명을 했대요",
+  "{n}이(가) 다른 회사를 사들여 더 커진대요",
+  "{n}의 고객 센터가 친절하다고 소문났대요",
+  "{n}의 다음 달 계획이 아주 밝대요",
+  "{n}의 상품이 올해의 상품으로 뽑혔대요",
+  "{n}이(가) 큰 박람회에서 주목을 받았대요",
+  "{n}의 매장 앞에 줄이 길게 섰대요",
+  "{n}이(가) 비용을 아끼는 방법을 찾았대요",
+  "{n}의 새 버전이 예전보다 훨씬 좋대요",
+  "{n}의 단골손님이 크게 늘었대요",
+  "{n}이(가) 날씨 덕분에 판매가 늘 거래요",
+  "{n}의 주주들이 기뻐할 소식이 있대요",
+  "{n}의 인터넷 검색량이 크게 늘었대요",
+  "{n}에 대한 전문가 평가가 좋아졌대요"
+];
+var STOCK_TIPS_BAD = [
+  "{n}의 신제품에 문제가 있어 되돌려 받는대요",
+  "{n}의 큰 계약이 취소됐대요",
+  "{n}의 이번 달 판매가 줄었대요",
+  "{n}의 공장 기계가 고장 났대요",
+  "{n}의 재료 값이 크게 올랐대요",
+  "{n}의 경쟁 회사가 더 싼 상품을 내놓았대요",
+  "{n}에 대한 나쁜 소문이 퍼졌대요",
+  "{n}의 손님 불만이 늘었대요",
+  "{n}의 수출이 막혔대요",
+  "{n}의 인기 상품 유행이 끝났대요",
+  "{n}의 배달이 늦어 손님이 줄었대요",
+  "{n}이(가) 가게 문을 몇 곳 닫는대요",
+  "{n}의 앱에 오류가 생겼대요",
+  "{n}의 사장님 계획이 실망스럽다는 평이에요",
+  "{n}이(가) 경쟁에서 뒤처졌대요",
+  "{n}의 상품 후기가 나빠졌대요",
+  "{n}의 창고에 안 팔린 물건이 쌓였대요",
+  "{n}이(가) 벌금을 내게 됐대요",
+  "{n}의 중요한 직원이 회사를 떠났대요",
+  "{n}의 이익이 예상보다 적게 나왔대요",
+  "{n}의 광고가 반응이 별로였대요",
+  "{n}의 연구가 계획대로 되지 않았대요",
+  "{n}이(가) 빚이 늘었대요",
+  "{n}의 공장이 잠시 멈췄대요",
+  "{n}의 상품 가격을 내려야 할 것 같대요",
+  "{n}의 회원 수가 줄었대요",
+  "{n}이(가) 새 시장 진출을 미뤘대요",
+  "{n}의 날씨 탓에 판매가 줄 거래요",
+  "{n}의 고객 센터 전화가 잘 안 된대요",
+  "{n}의 다음 달 계획이 어둡대요",
+  "{n}의 새 서비스가 인기를 끌지 못했대요",
+  "{n}이(가) 받던 지원이 끊겼대요",
+  "{n}의 상품 안전 검사를 다시 받는대요",
+  "{n}의 주문이 크게 줄었대요",
+  "{n}이(가) 큰 대회에서 탈락했대요",
+  "{n}의 비용이 많이 늘었대요",
+  "{n}의 인터넷 검색량이 줄었대요",
+  "{n}에 대한 전문가 평가가 나빠졌대요",
+  "{n}의 매장이 한산하대요",
+  "{n}의 새 버전이 예전보다 불편하대요",
+  "{n}의 단골손님이 경쟁 회사로 옮겼대요",
+  "{n}이(가) 박람회에서 관심을 받지 못했대요",
+  "{n}의 특허 다툼에서 졌대요",
+  "{n}의 재고가 너무 많대요",
+  "{n}의 이번 계획이 늦어진대요",
+  "{n}의 상품이 비싸다는 말이 많대요",
+  "{n}의 공급 회사와 다툼이 생겼대요",
+  "{n}의 주주들이 걱정하는 소식이 있대요",
+  "{n}의 인기 캐릭터 계약이 끝났대요",
+  "{n}의 회사 분위기가 어수선하대요"
+];
+var STOCK_TIP_PRICE_DEFAULT = 50;
+
 // 한국 시간(UTC+9, 서머타임 없음) 기준 계산
 var KST_MS = 9 * 60 * 60 * 1000;
 function _stockNextAutoAt(fromMs) {           // fromMs 이후 첫 평일 08:45
@@ -1566,7 +1673,7 @@ function _stockStep(state, by, atMs) {
     if (isNaN(lo)) lo = -3; if (isNaN(hi)) hi = 3; if (hi < lo) { var t = lo; lo = hi; hi = t; }
     // 선생님이 % 고정을 켜 두면 그 값으로, 아니면 [최소, 최대] 사이 무작위
     var fixed = _stockFixedOf(s);
-    var pct = fixed !== null ? fixed : Math.round((lo + Math.random() * (hi - lo)) * 10) / 10;
+    var pct = fixed !== null ? fixed : (s.next && isFinite(s.next.pct) && s.next.pct >= lo && s.next.pct <= hi) ? s.next.pct : Math.round((lo + Math.random() * (hi - lo)) * 10) / 10;
     s.price = Math.max(10, Math.round(s.price * (1 + pct / 100)));
     s.lastPct = pct;
     var hist = s.history || [], times = _stockTimesOf(s);
@@ -1580,6 +1687,7 @@ function _stockStep(state, by, atMs) {
   });
   state.news = state.news.slice(0, 15);
   state.round = (state.round || 0) + 1;
+  state.stocks.forEach(_stockDecideNext);   // 🔮 바로 다음 변동(오를지 내릴지)을 AI가 미리 정함
   state.lastRunAt = at;
   state.lastRunBy = by || '';
 }
@@ -1603,8 +1711,45 @@ function _stockLoad(classCode) {
       ran++;
     }
   }
-  if (ran > 0) _stockSave(cc, state);
+  var needNext = state.stocks.some(function (s) { return !s.next; });
+  if (needNext) state.stocks.forEach(function (s) { if (!s.next) _stockDecideNext(s); });
+  if (ran > 0 || needNext) _stockSave(cc, state);
   return state;
+}
+
+// 🔮 연속으로 오르거나 내린 횟수 (+면 오름 연속, -면 내림 연속)
+function _stockStreak(s) {
+  var h = s.history || [], k = 0, dir = 0;
+  for (var i = h.length - 1; i > 0; i--) {
+    var d = h[i] > h[i - 1] ? 1 : h[i] < h[i - 1] ? -1 : 0;
+    if (!d) break;
+    if (!dir) dir = d; else if (d !== dir) break;
+    k++;
+  }
+  return dir * k;
+}
+// 🔮 AI가 다음 변동을 정함: 기본 오를 확률 50%. 연속으로 오르면 내릴 확률↑, 연속으로 내리면 오를 확률↑ (한 번마다 12%씩, 15%~85%)
+function _stockDecideNext(s) {
+  var fixed = _stockFixedOf(s);
+  if (fixed !== null) { s.next = { pct: fixed, at: Date.now() }; return; }
+  var lo = Number(s.minPct), hi = Number(s.maxPct);
+  if (isNaN(lo)) lo = -3; if (isNaN(hi)) hi = 3; if (hi < lo) { var t = lo; lo = hi; hi = t; }
+  var st = _stockStreak(s), pUp = Math.max(0.15, Math.min(0.85, 0.5 - 0.12 * st));
+  var up = Math.random() < pUp, pct;
+  var rnd = function (a, b) { return Math.round((a + Math.random() * (b - a)) * 10) / 10; };
+  if (up && hi > 0) pct = Math.max(0.1, rnd(Math.max(0.1, lo), hi));
+  else if (!up && lo < 0) pct = Math.min(-0.1, rnd(lo, Math.min(-0.1, hi)));
+  else pct = rnd(lo, hi);   // 정한 폭이 한쪽뿐이면 그 안에서
+  s.next = { pct: pct, at: Date.now(), pUp: Math.round(pUp * 100) };
+}
+// 🔮 정보 문장: 오를 예정이면 호재, 내릴 예정이면 악재 — 같은 날·같은 종목·같은 차례면 같은 문장, 날이 바뀌면 다른 문장
+function _stockTipText(s, round) {
+  var p = s.next ? s.next.pct : 0, day = Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd');
+  if (!p) return { up: null, text: s.name + '에 대해 이렇다 할 소식이 없대요. 가격이 크게 움직이지 않을 것 같아요.' };
+  var key = day + '|' + s.id + '|' + round, hsh = 0;
+  for (var i = 0; i < key.length; i++) hsh = (hsh * 31 + key.charCodeAt(i)) % 1000003;
+  var pool = p > 0 ? STOCK_TIPS_GOOD : STOCK_TIPS_BAD;
+  return { up: p > 0, text: pool[hsh % pool.length].replace(/\{n\}/g, s.name) };
 }
 
 function _stockComment(s) {
@@ -1712,6 +1857,10 @@ function setStockSettings(classCode, settingsJson) {
         s.fixedPct = Math.round(fx * 10) / 10;
       }
     }
+    state.stocks.forEach(function (s) {
+      var fx = _stockFixedOf(s), n = s.next;
+      if (!n || (fx !== null ? n.pct !== fx : (n.pct < s.minPct || n.pct > s.maxPct))) _stockDecideNext(s);
+    });
     _stockSave(cc, state);
     return { success: true, msg: '증권회사 종목 설정을 저장했어요!' };
   } catch(e) { return { success: false, msg: e.message }; }
@@ -4680,6 +4829,7 @@ function resetStockMarket(classCode, by) {
     var now = Date.now();
     state.stocks.forEach(function (s) { s.price = STOCK_START_PRICE; s.history = [STOCK_START_PRICE]; s.historyAt = [now]; s.lastPct = 0; });
     state.news = []; state.round = 0; state.lastRunAt = now; state.lastRunBy = '초기화' + (by ? ' (' + by + ')' : '');
+    state.tips = []; state.stocks.forEach(_stockDecideNext);   // 🔮 산 정보도 비우고 다음 변동을 새로 정함
     if (state.auto) state.nextAutoAt = _stockNextAutoAt(now);
     _stockSave(cc, state);
     try { CacheService.getScriptCache().removeAll(['students_' + cc]); } catch (ce) {}
@@ -6170,5 +6320,71 @@ function setTaxUsage(classCode, items, byTeacher) {
     var r = getTaxUsage(cc), on = list.filter(function (x) { return x.on; }), sum = on.reduce(function (s, x) { return s + x.amount; }, 0);
     r.msg = '세금 사용 항목 ' + list.length + '개를 저장했어요.' + (on.length ? '\n다음 월급 지급 때 켜진 항목 ' + on.length + '개(' + sum.toLocaleString() + ' 머니)가 국고에서 빠져나가요. (항목마다 한 달에 한 번)' : '');
     return r;
+  } catch (e) { return { success: false, msg: e.message }; }
+}
+
+
+// ==========================================
+// [🔮 증권회사 다음 정보] 다음 변동이 오를 예정이면 호재, 내릴 예정이면 악재를 돈 받고 알려 줌
+//  - 정보는 다음 변동 전까지만 쓸모 있음(차례 round). 같은 차례에 같은 종목은 한 번만 사면 다시 볼 수 있음
+//  - 정보 값은 선생님이 정함(기본 50). 판매 금액은 국고 수입 '[증권 정보] 정보 판매 수익'(학생 이름 없이)
+//  - 공개 화면(getStockMarket)에는 다음 변동을 절대 넣지 않음
+// ==========================================
+function getStockTips(classCode, studentNo) {
+  try {
+    var cc = cleanText(classCode), sno = cleanText(String(studentNo == null ? '' : studentNo)), state = _stockLoad(cc), round = state.round || 0, byId = {};
+    state.stocks.forEach(function (s) { byId[s.id] = s; });
+    var bought = (state.tips || []).filter(function (x) { return x.sno === sno && x.round === round; }).map(function (x) {
+      var s = byId[x.stockId] || {}; return { stockId: x.stockId, emoji: s.emoji || '📈', name: s.name || '', up: x.up, text: x.text, when: _stockWhenLabel(x.at) };
+    });
+    return { success: true, price: state.tipPrice == null ? STOCK_TIP_PRICE_DEFAULT : state.tipPrice, round: round,
+      nextLabel: state.auto ? _stockWhenLabel(state.nextAutoAt) : '', bought: sno ? bought : [] };
+  } catch (e) { return { success: false, msg: e.message }; }
+}
+
+function buyStockTip(classCode, operatorNo, customerNo, stockId) {
+  var lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(5000);
+    var ss = SpreadsheetApp.getActiveSpreadsheet(), cc = cleanText(classCode), sno = cleanText(String(customerNo || ''));
+    if (!sno) return { success: false, msg: '고객을 선택해 주세요.' };
+    var state = _stockLoad(cc), round = state.round || 0, s = null;
+    state.stocks.forEach(function (x) { if (x.id === stockId) s = x; });
+    if (!s) return { success: false, msg: '종목을 찾을 수 없어요.' };
+    state.tips = state.tips || [];
+    var had = state.tips.filter(function (x) { return x.sno === sno && x.round === round && x.stockId === s.id; })[0];
+    if (had) return { success: true, already: true, up: had.up, text: had.text, msg: '이미 산 정보예요 (다시 보기): ' + s.emoji + ' ' + had.text };
+    var price = state.tipPrice == null ? STOCK_TIP_PRICE_DEFAULT : Number(state.tipPrice) || 0;
+    var stuSheet = getOrCreateStudentsSheet(ss), sd = stuSheet.getDataRange().getValues(), row = -1, card = 0, name = '';
+    for (var i = 1; i < sd.length; i++) if (cleanText(sd[i][0]) === cc && cleanText(String(sd[i][1])) === sno) { row = i + 1; card = Number(sd[i][4]) || 0; name = String(sd[i][2] || ''); break; }
+    if (row === -1) return { success: false, msg: '고객 정보를 찾을 수 없어요.' };
+    if (card < price) return { success: false, msg: (name || sno + '번') + ' 카드 잔액이 부족해요. (정보 값 ' + price.toLocaleString() + ' 머니 · 카드 ' + card.toLocaleString() + ' 머니)' };
+    var tip = _stockTipText(s, round), today = getTodayStr(), newCard = card - price;
+    if (price > 0) {
+      stuSheet.getRange(row, 5).setValue(newCard);
+      getOrCreateTransSheet(ss).appendRow([today, cc, sno, '[증권 정보] ' + s.emoji + ' ' + s.name + ' 다음 변동 정보', '', price, newCard, '증권정보']);
+      getOrCreateTreasurySheet(ss).appendRow([cc, today, '[증권 정보] 정보 판매 수익', '수입', price, '승인', '', today]);
+    }
+    state.tips.push({ sno: sno, stockId: s.id, round: round, at: Date.now(), up: tip.up, text: tip.text, by: cleanText(String(operatorNo || '')) });
+    state.tips = state.tips.filter(function (x) { return x.round >= round - 5; }).slice(-400);
+    _stockSave(cc, state);
+    try { CacheService.getScriptCache().removeAll(['students_' + cc]); } catch (ce) {}
+    SpreadsheetApp.flush();
+    return { success: true, up: tip.up, text: tip.text, newCard: newCard,
+      msg: (name || sno + '번') + ' 고객이 ' + s.emoji + ' ' + s.name + ' 정보를 샀어요 (' + price.toLocaleString() + ' 머니).\n' + (tip.up === true ? '📈 호재: ' : tip.up === false ? '📉 악재: ' : '➖ ') + tip.text };
+  } catch (e) {
+    if (e.message.match(/lock/i)) return { success: false, msg: '🚦 서버가 혼잡합니다. 잠시 후 다시 시도해주세요.' };
+    return { success: false, msg: e.message };
+  } finally { lock.releaseLock(); }
+}
+
+function setStockTipPrice(classCode, price, byTeacher) {
+  try {
+    if (byTeacher !== true) return { success: false, msg: '정보 값은 선생님만 정할 수 있어요.' };
+    var v = Number(price);
+    if (!isFinite(v) || v < 0 || v > 100000 || Math.floor(v) !== v) return { success: false, msg: '정보 값은 0 이상의 자연수로 적어 주세요.' };
+    var cc = cleanText(classCode), state = _stockLoad(cc);
+    state.tipPrice = v; _stockSave(cc, state);
+    return { success: true, price: v, msg: '🔮 다음 정보 값을 ' + v.toLocaleString() + ' 머니로 정했어요.' };
   } catch (e) { return { success: false, msg: e.message }; }
 }

@@ -1379,22 +1379,37 @@ body:has(#view-master-dashboard.active) ::-webkit-scrollbar-thumb{ border-color:
 .pp-x{border:none;background:#F1F5F9;color:#64748B;border-radius:12px;padding:11px;font-size:15px;font-family:inherit;cursor:pointer}
 
 /* ===== 🏛️ 매달 세금 사용 (app.js renderTaxUsage) ===== */
-.tu-wrap{background:#fff;border:1.5px solid #E2E8F0;border-radius:16px;padding:18px 20px;max-width:760px}
-.tu-head{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px}
-.tu-title{font-family:'Jua',sans-serif;font-size:22px;color:#1E293B}
-.tu-tr{font-size:15px;color:#065F46;background:#ECFDF5;border-radius:999px;padding:5px 14px;font-weight:700}
-.tu-flow{display:flex;align-items:stretch;gap:8px;flex-wrap:wrap;margin-bottom:14px}
-.tu-flow>div:not(.tu-arrow){flex:1;min-width:170px;background:#FFF7ED;border:1.5px solid #FED7AA;border-radius:12px;padding:9px 11px;font-size:13px;color:#7C2D12;display:flex;flex-direction:column;gap:3px}
-.tu-flow>div b{font-size:14px}
-.tu-arrow{display:flex;align-items:center;color:#F97316;font-size:20px;font-weight:700}
-.tu-row{display:grid;grid-template-columns:48px 1fr 150px 110px 34px;gap:8px;align-items:center;padding:7px 8px;border-radius:10px;margin-bottom:5px;background:#F8FAFC}
+.tu-wrap{background:#fff;border:1.5px solid #E2E8F0;border-radius:18px;padding:26px 30px}
+.tu-head{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:18px}
+.tu-title{font-family:'Jua',sans-serif;font-size:30px;color:#1E293B}
+.tu-tr{font-size:18px;color:#065F46;background:#ECFDF5;border-radius:999px;padding:8px 18px;font-weight:700}
+.tu-flow{display:flex;align-items:stretch;gap:12px;flex-wrap:wrap;margin-bottom:22px}
+.tu-flow>div:not(.tu-arrow){flex:1;min-width:200px;background:#FFF7ED;border:1.5px solid #FED7AA;border-radius:14px;padding:14px 16px;font-size:16px;color:#7C2D12;display:flex;flex-direction:column;gap:6px;line-height:1.5}
+.tu-flow>div b{font-size:18px}
+.tu-arrow{display:flex;align-items:center;color:#F97316;font-size:28px;font-weight:700}
+.tu-row{display:grid;grid-template-columns:64px 1fr 230px 180px 44px;gap:12px;align-items:center;padding:10px 12px;border-radius:12px;margin-bottom:8px;background:#F8FAFC}
 .tu-row.on{background:#FFFBEB;outline:1.5px solid #FDE68A}
-.tu-row.tu-h{background:none;font-size:13px;color:#64748B;font-weight:700;padding:0 8px}
-.tu-on{display:flex;justify-content:center}.tu-on input{width:20px;height:20px;cursor:pointer}
-.tu-name,.tu-amt input{padding:8px 10px;border:2px solid #E2E8F0;border-radius:9px;font-size:15px;font-family:inherit;min-width:0}
-.tu-amt{display:flex;align-items:center;gap:5px;font-size:14px;color:#475569}.tu-amt input{width:100px}
-.tu-st{font-size:13px;color:#475569}
-.tu-x{border:none;background:#FEE2E2;color:#B91C1C;width:30px;height:30px;border-radius:50%;cursor:pointer}
-.tu-btns{display:flex;align-items:center;gap:10px;margin-top:10px;flex-wrap:wrap}
-.tu-sum{margin-left:auto;font-size:14px;color:#92400E;background:#FFFBEB;border-radius:999px;padding:5px 12px}
-@media (max-width:640px){.tu-row{grid-template-columns:36px 1fr 120px 30px}.tu-row .tu-st,.tu-row.tu-h span:nth-child(4){display:none}}
+.tu-row.tu-h{background:none;font-size:16px;color:#64748B;font-weight:700;padding:0 12px}
+.tu-on{display:flex;justify-content:center}.tu-on input{width:26px;height:26px;cursor:pointer}
+.tu-name,.tu-amt input{padding:12px 14px;border:2px solid #E2E8F0;border-radius:11px;font-size:19px;font-family:inherit;min-width:0}
+.tu-amt{display:flex;align-items:center;gap:8px;font-size:17px;color:#475569}.tu-amt input{width:150px}
+.tu-st{font-size:16px;color:#475569}
+.tu-x{border:none;background:#FEE2E2;color:#B91C1C;width:38px;height:38px;border-radius:50%;cursor:pointer;font-size:16px}
+.tu-btns{display:flex;align-items:center;gap:12px;margin-top:16px;flex-wrap:wrap}
+.tu-btns .btn{font-size:16px;padding:11px 20px}
+.tu-sum{margin-left:auto;font-size:17px;color:#92400E;background:#FFFBEB;border-radius:999px;padding:8px 16px}
+@media (max-width:760px){.tu-wrap{padding:18px 16px}.tu-row{grid-template-columns:40px 1fr 140px 36px}.tu-amt input{width:90px}.tu-row .tu-st,.tu-row.tu-h span:nth-child(4){display:none}}
+
+/* ===== 🔮 증권회사 다음 정보 (stock-market.js) ===== */
+.stk-tipbox{margin-top:18px;border-top:5px solid #A78BFA}
+.stk-tip-row{display:flex;gap:10px;align-items:center;margin:10px 0 12px;flex-wrap:wrap}
+.stk-tip-row select{flex:1;min-width:180px}
+.stk-tip-buy{width:auto;padding:12px 22px;margin:0;background:#7C3AED !important;color:#fff}
+.stk-tip-title{font-size:15px;font-weight:700;color:#334155;margin:4px 0 8px}
+.stk-tip{display:flex;gap:12px;align-items:flex-start;border-radius:14px;padding:11px 14px;margin-bottom:8px;border:2px solid #E2E8F0;background:#fff}
+.stk-tip.up{border-color:#FCA5A5;background:#FFF1F2}
+.stk-tip.down{border-color:#93C5FD;background:#EFF6FF}
+.stk-tip-tag{flex-shrink:0;font-size:13px;font-weight:700;border-radius:999px;padding:3px 10px;background:#fff}
+.stk-tip.up .stk-tip-tag{color:#E11D48}
+.stk-tip.down .stk-tip-tag{color:#2563EB}
+.stk-tip-text{font-size:15px;color:#1E293B;margin-top:2px;line-height:1.5}
