@@ -1743,12 +1743,18 @@ function _stockDecideNext(s) {
   s.next = { pct: pct, at: Date.now(), pUp: Math.round(pUp * 100) };
 }
 // 🔮 정보 문장: 오를 예정이면 호재, 내릴 예정이면 악재 — 같은 날·같은 종목·같은 차례면 같은 문장, 날이 바뀌면 다른 문장
-function _stockTipText(s, round) {
+// 🔮 선생님이 고친 문장이 있으면 그것을, 없으면 기본 50개씩
+function _stockTipPools(state) {
+  var g = state && Array.isArray(state.tipsGood) && state.tipsGood.length ? state.tipsGood : STOCK_TIPS_GOOD;
+  var b = state && Array.isArray(state.tipsBad) && state.tipsBad.length ? state.tipsBad : STOCK_TIPS_BAD;
+  return { good: g, bad: b };
+}
+function _stockTipText(s, round, state) {
   var p = s.next ? s.next.pct : 0, day = Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd');
   if (!p) return { up: null, text: s.name + '에 대해 이렇다 할 소식이 없대요. 가격이 크게 움직이지 않을 것 같아요.' };
   var key = day + '|' + s.id + '|' + round, hsh = 0;
   for (var i = 0; i < key.length; i++) hsh = (hsh * 31 + key.charCodeAt(i)) % 1000003;
-  var pool = p > 0 ? STOCK_TIPS_GOOD : STOCK_TIPS_BAD;
+  var pools = _stockTipPools(state), pool = p > 0 ? pools.good : pools.bad;
   return { up: p > 0, text: pool[hsh % pool.length].replace(/\{n\}/g, s.name) };
 }
 
@@ -6359,7 +6365,7 @@ function buyStockTip(classCode, operatorNo, customerNo, stockId) {
     for (var i = 1; i < sd.length; i++) if (cleanText(sd[i][0]) === cc && cleanText(String(sd[i][1])) === sno) { row = i + 1; card = Number(sd[i][4]) || 0; name = String(sd[i][2] || ''); break; }
     if (row === -1) return { success: false, msg: '고객 정보를 찾을 수 없어요.' };
     if (card < price) return { success: false, msg: (name || sno + '번') + ' 카드 잔액이 부족해요. (정보 값 ' + price.toLocaleString() + ' 머니 · 카드 ' + card.toLocaleString() + ' 머니)' };
-    var tip = _stockTipText(s, round), today = getTodayStr(), newCard = card - price;
+    var tip = _stockTipText(s, round, state), today = getTodayStr(), newCard = card - price;
     if (price > 0) {
       stuSheet.getRange(row, 5).setValue(newCard);
       getOrCreateTransSheet(ss).appendRow([today, cc, sno, '[증권 정보] ' + s.emoji + ' ' + s.name + ' 다음 변동 정보', '', price, newCard, '증권정보']);
@@ -6386,5 +6392,45 @@ function setStockTipPrice(classCode, price, byTeacher) {
     var cc = cleanText(classCode), state = _stockLoad(cc);
     state.tipPrice = v; _stockSave(cc, state);
     return { success: true, price: v, msg: '🔮 다음 정보 값을 ' + v.toLocaleString() + ' 머니로 정했어요.' };
+  } catch (e) { return { success: false, msg: e.message }; }
+}
+
+// 🔮 마스터 → 증권회사 (선생님만): 정보 값 · 호재/악재 문장 · 종목마다 다음 변동 확률
+function getStockTipAdmin(classCode, byTeacher) {
+  try {
+    if (byTeacher !== true) return { success: false, msg: '선생님만 볼 수 있어요.' };
+    var state = _stockLoad(cleanText(classCode)), pools = _stockTipPools(state);
+    return { success: true, round: state.round || 0, price: state.tipPrice == null ? STOCK_TIP_PRICE_DEFAULT : state.tipPrice,
+      good: pools.good.slice(), bad: pools.bad.slice(),
+      goodCustom: Array.isArray(state.tipsGood) && state.tipsGood.length > 0, badCustom: Array.isArray(state.tipsBad) && state.tipsBad.length > 0,
+      nextLabel: state.auto ? _stockWhenLabel(state.nextAutoAt) : '',
+      stocks: state.stocks.map(function (s) {
+        var fixed = _stockFixedOf(s), st = _stockStreak(s), n = s.next || {};
+        var pUp = fixed !== null ? (fixed > 0 ? 100 : fixed < 0 ? 0 : 50) : (isFinite(n.pUp) ? n.pUp : Math.round(Math.max(0.15, Math.min(0.85, 0.5 - 0.12 * st)) * 100));
+        return { id: s.id, emoji: s.emoji, name: s.name, price: s.price, streak: st, fixed: fixed, pUp: pUp, nextPct: isFinite(n.pct) ? n.pct : null };
+      }) };
+  } catch (e) { return { success: false, msg: e.message }; }
+}
+
+// good/bad: 문장 배열(한 줄에 하나, {n} = 종목 이름). null이면 기본 문장으로 되돌림
+function setStockTipTexts(classCode, good, bad, byTeacher) {
+  try {
+    if (byTeacher !== true) return { success: false, msg: '정보 문장은 선생님만 고칠 수 있어요.' };
+    var clean = function (arr, label) {
+      if (arr === null) return null;
+      if (!Array.isArray(arr)) throw new Error(label + ' 문장을 읽지 못했어요.');
+      var out = arr.map(function (x) { return String(x == null ? '' : x).replace(/\s+/g, ' ').trim(); }).filter(function (x) { return x; });
+      if (!out.length) throw new Error(label + ' 문장을 1개 이상 적어 주세요.');
+      if (out.length > 100) throw new Error(label + ' 문장은 100개까지 적을 수 있어요. (지금 ' + out.length + '개)');
+      out.forEach(function (x, i) { if (x.length > 80) throw new Error(label + ' ' + (i + 1) + '번째 문장이 너무 길어요. (80글자까지)'); });
+      return out;
+    };
+    var g = clean(good, '📈 호재'), b = clean(bad, '📉 악재');
+    var cc = cleanText(classCode), state = _stockLoad(cc);
+    if (g) state.tipsGood = g; else delete state.tipsGood;
+    if (b) state.tipsBad = b; else delete state.tipsBad;
+    _stockSave(cc, state);
+    var p = _stockTipPools(state);
+    return { success: true, msg: (g || b ? '🔮 정보 문장을 저장했어요.' : '🔮 기본 문장으로 되돌렸어요.') + ' (호재 ' + p.good.length + '개 · 악재 ' + p.bad.length + '개)' };
   } catch (e) { return { success: false, msg: e.message }; }
 }

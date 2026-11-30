@@ -1413,3 +1413,26 @@ body:has(#view-master-dashboard.active) ::-webkit-scrollbar-thumb{ border-color:
 .stk-tip.up .stk-tip-tag{color:#E11D48}
 .stk-tip.down .stk-tip-tag{color:#2563EB}
 .stk-tip-text{font-size:15px;color:#1E293B;margin-top:2px;line-height:1.5}
+.sa-tipcard{border-top:5px solid #A78BFA}
+.sa-tip-price{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px;font-size:17px;font-weight:700;color:#334155}
+.sa-tip-price input{width:120px;padding:10px 12px;border:2px solid #E2E8F0;border-radius:11px;font-size:18px;font-family:inherit}
+.sa-tip-cols{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.sa-tip-col{border-radius:14px;padding:12px;border:2px solid #E2E8F0}
+.sa-tip-col.up{background:#FFF1F2;border-color:#FCA5A5}
+.sa-tip-col.down{background:#EFF6FF;border-color:#93C5FD}
+.sa-tip-h{font-family:'Jua',sans-serif;font-size:20px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center}
+.sa-tip-col.up .sa-tip-h{color:#E11D48}.sa-tip-col.down .sa-tip-h{color:#2563EB}
+.sa-tip-h span{font-family:inherit;font-size:14px;background:#fff;border-radius:999px;padding:3px 10px}
+.sa-tip-col textarea{width:100%;box-sizing:border-box;height:340px;resize:vertical;padding:10px 12px;border:2px solid #fff;border-radius:10px;font-size:15px;line-height:1.7;font-family:inherit;outline:none;background:#fff}
+.sa-tip-col textarea:focus{border-color:#A78BFA}
+.sa-tip-btns{display:flex;justify-content:flex-end;gap:10px;margin-top:12px;flex-wrap:wrap}
+.sa-prob-row{display:grid;grid-template-columns:220px 1fr 170px;gap:14px;align-items:center;padding:12px 14px;border-radius:14px;background:#F8FAFC;margin-bottom:8px}
+.sa-prob-name{font-size:17px;font-weight:700;color:#1E293B}
+.sa-prob-name small{display:block;font-size:13px;font-weight:400;color:#64748B;margin-top:2px}
+.sa-prob-bar{display:flex;height:34px;border-radius:999px;overflow:hidden;background:#E2E8F0;font-size:14px;font-weight:700;color:#fff}
+.sa-prob-bar span{display:flex;align-items:center;justify-content:center;white-space:nowrap;transition:width .5s}
+.sa-prob-bar .up{background:#F43F5E}.sa-prob-bar .down{background:#3B82F6}
+.sa-prob-pick{font-size:16px;text-align:right}
+.sa-prob-pick small{display:block;font-size:12px;color:#64748B}
+.sa-prob-pick .up{color:#E11D48}.sa-prob-pick .down{color:#2563EB}
+@media (max-width:760px){.sa-tip-cols{grid-template-columns:1fr}.sa-prob-row{grid-template-columns:1fr}.sa-prob-pick{text-align:left}}

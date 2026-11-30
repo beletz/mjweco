@@ -953,6 +953,29 @@
     <div class="info-box">💡 종목 이름과 <b>한 번 돌릴 때의 변동 폭</b>을 정해요. 예: -3 ~ 3 이면 한 번에 3% 내리거나 3% 오르는 사이에서 무작위로 바뀌어요. (자동·직접 모두 같은 폭을 써요)<br>🔒 <b>% 고정</b>에 숫자를 적고 <b>고정</b>을 누르면 그 종목은 매번 그 %만큼 바뀌어요(예: 5 → 매번 +5%, -2 → 매번 -2%). <b>해제</b>를 누르면 다시 최소~최대 사이에서 랜덤으로 바뀌어요.</div>
     <div id="sa-stocks"><div class="empty-msg">불러오는 중...</div></div>
   </div>
+  <div class="sc sa-tipcard">
+    <div class="st"><i class="fa-solid fa-wand-magic-sparkles" style="color:#7C3AED;"></i> 🔮 다음 정보 (호재 · 악재)</div>
+    <div class="sa-tip-price">
+      <span>정보 1개 값</span>
+      <input type="number" id="sa-tip-price" min="0" step="1">
+      <span>머니</span>
+      <button type="button" class="btn btn-green btn-sm" onclick="saTipPriceSave()"><i class="fa-solid fa-floppy-disk"></i> 값 저장</button>
+    </div>
+    <div class="info-box">💡 학생이 증권회사 직원에게 정보를 사면, 다음 변동이 <b>오를 예정이면 📈 호재</b>, <b>내릴 예정이면 📉 악재</b> 문장 하나가 나와요. 같은 날에는 같은 문장, 날이 바뀌면 다른 문장이에요.<br>✏️ 아래 칸에서 <b>한 줄에 문장 하나</b>씩 고칠 수 있어요. <b>{n}</b> 자리에는 종목 이름이 들어가요. (예: {n}의 신제품이 잘 팔렸대요 → 별빛우주항공의 신제품이 잘 팔렸대요)</div>
+    <div class="sa-tip-cols">
+      <div class="sa-tip-col up"><div class="sa-tip-h">📈 호재 <span id="sa-good-n">0개</span></div><textarea id="sa-good" spellcheck="false" oninput="saTipCount()"></textarea></div>
+      <div class="sa-tip-col down"><div class="sa-tip-h">📉 악재 <span id="sa-bad-n">0개</span></div><textarea id="sa-bad" spellcheck="false" oninput="saTipCount()"></textarea></div>
+    </div>
+    <div class="sa-tip-btns">
+      <button type="button" class="btn btn-outline btn-sm" onclick="saTipReset()">↩️ 기본 문장으로 되돌리기</button>
+      <button type="button" class="btn btn-green" onclick="saTipSave()"><i class="fa-solid fa-floppy-disk"></i> 문장 저장</button>
+    </div>
+  </div>
+  <div class="sc">
+    <div class="st"><i class="fa-solid fa-chart-pie" style="color:#F97316;"></i> 🎯 다음 변동 확률 <span id="sa-prob-next" class="pill" style="margin-left:6px;"></span></div>
+    <div class="info-box">💡 처음엔 <b>오를 확률 50%</b>예요. <b>연속으로 오를 때마다</b> 오를 확률이 12%씩 줄고, <b>연속으로 내릴 때마다</b> 12%씩 늘어요(15% ~ 85%). 이 확률로 AI가 다음 변동을 미리 골라 두었어요. 이 화면은 선생님만 볼 수 있어요.</div>
+    <div id="sa-prob"><div class="empty-msg">불러오는 중...</div></div>
+  </div>
 </div>
 
 <!-- FULL LOG PANEL -->

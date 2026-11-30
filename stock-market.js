@@ -446,6 +446,61 @@
       });
       box.innerHTML = h;
     }).getStockMarket(adminCC());
+    saTipLoad();
+  };
+
+  // ── 🔮 마스터 → 증권회사: 정보 값 · 호재/악재 문장 · 다음 변동 확률 (선생님) ──
+  var isT = function () { return typeof _isTeacher !== 'undefined' && _isTeacher === true; };
+  var lines = function (id) { return (($(id) || {}).value || '').split('\n').map(function (x) { return x.trim(); }).filter(function (x) { return x; }); };
+  window.saTipCount = function () {
+    if ($('sa-good-n')) $('sa-good-n').textContent = lines('sa-good').length + '개';
+    if ($('sa-bad-n')) $('sa-bad-n').textContent = lines('sa-bad').length + '개';
+  };
+  function saTipLoad() {
+    var pb = $('sa-prob'); if (!pb) return;
+    google.script.run.withSuccessHandler(function (r) {
+      if (!r || !r.success) { pb.innerHTML = '<div class="empty-msg">' + esc((r && r.msg) || '불러오지 못했어요.') + '</div>'; return; }
+      if ($('sa-tip-price') && document.activeElement !== $('sa-tip-price')) $('sa-tip-price').value = r.price;
+      if ($('sa-good') && document.activeElement !== $('sa-good')) $('sa-good').value = r.good.join('\n');
+      if ($('sa-bad') && document.activeElement !== $('sa-bad')) $('sa-bad').value = r.bad.join('\n');
+      saTipCount();
+      if ($('sa-prob-next')) $('sa-prob-next').textContent = r.nextLabel ? '⏰ ' + r.nextLabel + ' 변동' : '✋ 직접 돌릴 때 변동';
+      pb.innerHTML = r.stocks.map(function (s) {
+        var up = s.pUp, dn = 100 - up, st = s.streak;
+        var flow = st > 0 ? '📈 ' + st + '번 연속 오름' : st < 0 ? '📉 ' + (-st) + '번 연속 내림' : '➖ 연속 없음';
+        var pick = s.nextPct == null ? '-' : s.nextPct > 0 ? '<b class="up">📈 오름 +' + s.nextPct + '%</b>' : s.nextPct < 0 ? '<b class="down">📉 내림 ' + s.nextPct + '%</b>' : '<b>➖ 그대로</b>';
+        return '<div class="sa-prob-row">' +
+          '<div class="sa-prob-name">' + s.emoji + ' ' + esc(s.name) + '<small>' + won(s.price) + ' · ' + flow + (s.fixed !== null ? ' · 🔒 고정' : '') + '</small></div>' +
+          '<div class="sa-prob-bar"><span class="up" style="width:' + up + '%">' + (up >= 12 ? '오를 ' + up + '%' : '') + '</span><span class="down" style="width:' + dn + '%">' + (dn >= 12 ? '내릴 ' + dn + '%' : '') + '</span></div>' +
+          '<div class="sa-prob-pick"><small>AI가 고른 다음 변동</small>' + pick + '</div></div>';
+      }).join('');
+    }).getStockTipAdmin(adminCC(), isT());
+  }
+  window.saTipPriceSave = function () {
+    google.script.run.withSuccessHandler(function (r) {
+      if (typeof showToast === 'function') showToast(r && r.success ? '✅ ' + r.msg : '⚠️ ' + ((r && r.msg) || '저장하지 못했어요.'));
+      saTipLoad();
+    }).setStockTipPrice(adminCC(), ($('sa-tip-price') || {}).value, isT());
+  };
+  function saTipSend(good, bad) {
+    if (typeof showLoading === 'function') showLoading();
+    google.script.run.withSuccessHandler(function (r) {
+      if (typeof hideLoading === 'function') hideLoading();
+      if (!r || !r.success) return alert((r && r.msg) || '저장하지 못했어요.');
+      if (typeof showToast === 'function') showToast('✅ ' + r.msg);
+      if ($('sa-good')) $('sa-good').blur(); if ($('sa-bad')) $('sa-bad').blur();
+      saTipLoad();
+    }).withFailureHandler(function (err) { if (typeof hideLoading === 'function') hideLoading(); alert('오류: ' + err.message); })
+      .setStockTipTexts(adminCC(), good, bad, isT());
+  }
+  window.saTipSave = function () {
+    var g = lines('sa-good'), b = lines('sa-bad');
+    if (!g.length || !b.length) return alert('호재와 악재 문장을 각각 1개 이상 적어 주세요.');
+    saTipSend(g, b);
+  };
+  window.saTipReset = async function () {
+    if (!await uiConfirm('호재·악재 문장을 처음 기본 문장(각 50개)으로 되돌릴까요?\n선생님이 고친 문장은 사라져요.')) return;
+    saTipSend(null, null);
   };
 
   window.stockAdminSave = function () {
