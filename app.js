@@ -4007,7 +4007,7 @@ function salMotion(targets, dy){
 }
 
 function salaryTab(mode, el) {
-  ['table','quick','smart','currency'].forEach(function(m){
+  ['table','quick','smart','currency','taxuse'].forEach(function(m){
     var t=$('slt-'+m);
     if(t){ t.style.background='transparent'; t.style.color='#64748B'; t.style.boxShadow='none'; }
     var p=$('sal-panel-'+m);
@@ -4020,6 +4020,47 @@ function salaryTab(mode, el) {
   if(mode==='table') loadSalaryTable();
   if(mode==='quick') refreshPaySels();
   if(mode==='smart') initSmartPayroll();
+  if(mode==='taxuse') loadTaxUsage();
+}
+
+// ── 🏛️ 매달 세금 사용 (서버 getTaxUsage · setTaxUsage) ──
+//  월급 지급 실행 때: 걷은 세금 → 국고 수입, 켜진 항목 → 국고 지출 (항목마다 한 달에 한 번)
+var _tu={items:[]};
+function loadTaxUsage(){
+  var box=$('tu-list'); if(!box||!_adminCC) return;
+  box.innerHTML='<div class="empty-msg">불러오는 중...</div>';
+  google.script.run.withSuccessHandler(function(r){
+    if(!r||!r.success){ box.innerHTML='<div class="empty-msg">불러오지 못했어요: '+esc(r&&r.msg)+'</div>'; return; }
+    _tu=r; if(!_tu.items.length) _tu.items=[{name:'학급 파티 적립',amount:500,on:false},{name:'청소 용품 구입',amount:200,on:false}];
+    renderTaxUsage();
+  }).withFailureHandler(function(e){ box.innerHTML='<div class="empty-msg">오류: '+esc(e.message)+'</div>'; }).getTaxUsage(_adminCC);
+}
+function renderTaxUsage(){
+  var box=$('tu-list'); if(!box) return;
+  if($('tu-treasury')) $('tu-treasury').textContent='🏛️ 지금 국고 '+(_tu.treasury==null?'-':Number(_tu.treasury).toLocaleString()+' 머니');
+  var p=String(_tu.month||'').split('-');
+  box.innerHTML='<div class="tu-row tu-h"><span>사용</span><span>세금 사용 항목</span><span>매달 금액</span><span>'+(p.length===2?(+p[1])+'월':'이번 달')+'</span><span></span></div>'+
+    _tu.items.map(function(it,i){
+      return '<div class="tu-row'+(it.on?' on':'')+'"><label class="tu-on"><input type="checkbox"'+(it.on?' checked':'')+' onchange="_tu.items['+i+'].on=this.checked;renderTaxUsage()"></label>'+
+        '<input class="tu-name" maxlength="30" value="'+esc(it.name)+'" placeholder="예: 학급 파티 적립" oninput="_tu.items['+i+'].name=this.value">'+
+        '<span class="tu-amt"><input type="number" min="0" value="'+(Number(it.amount)||0)+'" oninput="_tu.items['+i+'].amount=this.value;tuSum()"> 머니</span>'+
+        '<span class="tu-st">'+(it.usedThisMonth?'✅ 사용함':it.on?'⏳ 다음 월급 때':'-')+'</span>'+
+        '<button class="tu-x" onclick="_tu.items.splice('+i+',1);renderTaxUsage()" title="빼기">✕</button></div>';
+    }).join('')+(_tu.items.length?'':'<div class="empty-msg">항목이 없어요. + 항목 추가를 눌러 주세요.</div>');
+  tuSum();
+}
+function tuSum(){
+  var on=_tu.items.filter(function(x){ return x.on; }), s=on.reduce(function(a,x){ return a+(parseInt(x.amount)||0); },0);
+  if($('tu-sum')) $('tu-sum').textContent=on.length?'켜진 항목 '+on.length+'개 · 매달 '+s.toLocaleString()+' 머니':'켜진 항목 없음';
+}
+function tuAdd(){ if(_tu.items.length>=20) return alert('항목은 20개까지 만들 수 있어요.'); _tu.items.push({name:'',amount:0,on:true}); renderTaxUsage(); }
+function tuSave(){
+  var items=_tu.items.map(function(x){ return {id:x.id||'', name:String(x.name||'').trim(), amount:parseInt(x.amount)||0, on:!!x.on}; });
+  if(items.some(function(x){ return !x.name && x.amount; })) return alert('이름이 빈 항목이 있어요. 이름을 적거나 ✕로 빼 주세요.');
+  google.script.run.withSuccessHandler(function(r){
+    if(!r||!r.success) return alert((r&&r.msg)||'저장하지 못했어요.');
+    showToast('✅ '+String(r.msg).split('\n')[0]); _tu=r; renderTaxUsage();
+  }).withFailureHandler(function(e){ alert('오류: '+e.message); }).setTaxUsage(_adminCC, items, _isTeacher===true);
 }
 
 // ── 직업 기본 급여표 ──
@@ -4524,23 +4565,25 @@ async function executeSmartPayrollUI(){
   if(document.activeElement && document.activeElement.blur) document.activeElement.blur(); // 입력 중인 칸 값 확정
   var cols=getEffectiveCols();
   var payroll=[], lines=[], total=0;
+  var taxTotal=0;
   _payrollList.forEach(function(s,idx){
     var baseEl=$('sp-base-'+idx); if(!baseEl) return;
-    var net=parseInt(baseEl.value)||0;
+    var net=parseInt(baseEl.value)||0, tax=0;
     cols.forEach(function(col,cidx){
       var v=parseInt(($('sp-col-'+idx+'-'+cidx)||{}).value)||0;
-      if(col.type==='deduct') net-=v; else net+=v;
+      if(col.type==='deduct'){ net-=v; tax+=v; } else net+=v;
     });
     if(net===0) return;   // 0 머니는 지급하지 않음 (내역에 빈 기록이 쌓이지 않게)
     // 🏠 연체 월세: 월급(net)을 넣은 뒤 이 금액만큼 먼저 갚음 → 카드에 남는 돈 = net - rent
     var rentEl=$('sp-rent-'+idx), rent=rentEl?Math.max(0,parseInt(rentEl.value)||0):0;
-    payroll.push({studentNo:String(s.studentNo), netPay:net, rentRepay: rentEl?rent:undefined});
+    payroll.push({studentNo:String(s.studentNo), netPay:net, rentRepay: rentEl?rent:undefined, tax:tax});   // tax: 🏛️ 국고로 가는 세금
+    taxTotal+=tax;
     lines.push(s.studentNo+'번 '+(s.name||'')+' : '+(net-rent>0?'+':'')+(net-rent).toLocaleString()+' 머니'+(rent?' (🏠 연체 월세 '+rent.toLocaleString()+' 먼저 갚음)':''));
     total+=net-rent;
   });
   if(!payroll.length) return alert('지급할 금액이 없습니다.\n기본급이나 항목 금액을 입력해 주세요.');
   var preview=lines.slice(0,12).join('\n')+(lines.length>12?'\n… 외 '+(lines.length-12)+'명':'');
-  if(!await uiConfirm('[스마트 월급 지급]\n\n'+preview+'\n\n총 '+payroll.length+'명 · 합계 '+total.toLocaleString()+' 머니\n카드로 입금할까요?')) return;
+  if(!await uiConfirm('[스마트 월급 지급]\n\n'+preview+'\n\n총 '+payroll.length+'명 · 합계 '+total.toLocaleString()+' 머니'+(taxTotal?'\n🏛️ 걷는 세금 '+taxTotal.toLocaleString()+' 머니 → 국고 (켜 둔 매달 세금 사용 항목은 국고에서 빠져나가요)':'')+'\n카드로 입금할까요?')) return;
   var btn=$('sp-run-btn'); if(btn) btn.disabled=true;
   showLoading();
   google.script.run

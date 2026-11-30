@@ -1903,7 +1903,7 @@ function executeSmartPayroll(classCode, payrollJson) {
     var stuData = stuSheet.getDataRange().getValues();
     var cc = cleanText(classCode);
     var payroll = typeof payrollJson === 'string' ? JSON.parse(payrollJson) : (payrollJson || []);
-    var today = getTodayStr(), count = 0, rows = [], total = 0, missing = [], paidSnos = [], rentCaps = {};
+    var today = getTodayStr(), count = 0, rows = [], total = 0, missing = [], paidSnos = [], rentCaps = {}, taxSum = 0, taxCnt = 0;
     for (var p = 0; p < payroll.length; p++) {
       var item = payroll[p];
       if (!item || item.studentNo === null || item.studentNo === undefined || String(item.studentNo) === '') continue;
@@ -1923,6 +1923,7 @@ function executeSmartPayroll(classCode, payrollJson) {
       rows.push([today, cc, sno, '[스마트월급] 실수령액 '+net+'머니', net>0?net:'', net<0?Math.abs(net):'', newCard, '스마트월급']);
       count++; total += net;
       if (net > 0) { paidSnos.push(sno); if (item.rentRepay !== undefined && item.rentRepay !== null && item.rentRepay !== '') rentCaps[sno] = Number(item.rentRepay) || 0; }
+      var tx = Math.max(0, Math.round(Number(item.tax) || 0)); if (tx > 0) { taxSum += tx; taxCnt++; }   // 🏛️ 이 학생에게서 걷은 세금(공제 항목 합)
     }
     if (count === 0) {
       return { success: false, msg: missing.length
@@ -1935,7 +1936,9 @@ function executeSmartPayroll(classCode, payrollJson) {
     // 연체 월세: 월급 명세서의 '🏠 연체 월세 상환' 칸 금액만큼 (칸이 없으면 갚을 수 있는 만큼) 먼저 갚음
     var rp = _autoRepayAfterIncome(cc, paidSnos, rentCaps), rpSum = 0;
     Object.keys(rp).forEach(function (k) { rpSum += rp[k]; });
-    return { success: true, msg: count+'명에게 총 '+total+'머니 스마트 월급 지급 완료!' + (rpSum ? '\n🏠 연체 월세 ' + Object.keys(rp).length + '명 · ' + rpSum + ' 머니를 먼저 갚았어요.' : '') + (missing.length ? ' (찾지 못한 번호: '+missing.join(', ')+')' : ''), count: count, total: total, rentRepaid: rp };
+    // 🏛️ 걷은 세금 → 국고 수입, 그다음 '매달 세금 사용' 항목만큼 국고에서 지출 (한 달에 한 번)
+    var taxLines = _payrollTaxToTreasury(cc, taxSum, taxCnt);
+    return { success: true, msg: count+'명에게 총 '+total+'머니 스마트 월급 지급 완료!' + (rpSum ? '\n🏠 연체 월세 ' + Object.keys(rp).length + '명 · ' + rpSum + ' 머니를 먼저 갚았어요.' : '') + (taxLines.length ? '\n' + taxLines.join('\n') : '') + (missing.length ? ' (찾지 못한 번호: '+missing.join(', ')+')' : ''), count: count, total: total, rentRepaid: rp, taxIn: taxSum };
   } catch(e) { return { success: false, msg: e.message }; }
 }
 
@@ -6088,6 +6091,84 @@ function setCouponConfig(classCode, cfg, byTeacher) {
     SpreadsheetApp.flush();
     var r = getCouponUsers(cc, true, '');
     r.msg = '쿠폰 설정을 저장했어요.\n' + (o.on ? '🛒 도매상인 판매 목록에 "' + COUPON_ITEM + '"(재고 무한)을 올렸어요.' : '🛒 도매상인 판매 목록에서 쿠폰을 내렸어요.') + '\n(이미 산 쿠폰은 산 때의 배율·기간 그대로예요)';
+    return r;
+  } catch (e) { return { success: false, msg: e.message }; }
+}
+
+
+// ==========================================
+// [🏛️ 매달 세금 사용] 스마트 월급에서 걷은 세금(공제 항목)은 국고로 → 선생님이 정한 세금 사용 항목만큼 국고에서 지출
+//  월급 지급 실행 때 함께 처리. 사용 항목은 항목마다 한 달(한국 시간)에 한 번만. 국고가 모자라면 그 항목은 건너뜀
+// TaxUsage: [0]학급코드 [1]설정JSON {items:[{id, name, amount, on}], done:{항목id: 'yyyy-MM'}}
+// ==========================================
+function _taxUsageLoad(ss, cc) {
+  var sheet = ss.getSheetByName('TaxUsage'), m = null, row = -1;
+  if (sheet) {
+    var data = sheet.getDataRange().getValues();
+    for (var i = 1; i < data.length; i++) if (cleanText(data[i][0]) === cc) { try { m = JSON.parse(String(data[i][1] || '')); } catch (e) { m = null; } row = i + 1; break; }
+  }
+  m = m || {}; m.items = m.items || []; m.done = m.done || {};
+  return m;
+}
+function _taxUsageSave(ss, cc, m) {
+  var sheet = ss.getSheetByName('TaxUsage');
+  if (!sheet) { sheet = ss.insertSheet('TaxUsage'); sheet.appendRow(['학급코드', '설정JSON']); }
+  var data = sheet.getDataRange().getValues(), json = JSON.stringify(m);
+  for (var i = 1; i < data.length; i++) if (cleanText(data[i][0]) === cc) { sheet.getRange(i + 1, 2).setValue(json); return; }
+  sheet.appendRow([cc, json]);
+}
+function _taxMonth() { return Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM'); }
+
+// 월급 지급 뒤 부름: 세금 수입 기록 + 이번 달 아직 안 쓴 세금 사용 항목 지출. 결과 문장 목록을 돌려줌
+function _payrollTaxToTreasury(cc, taxSum, taxCnt) {
+  var lines = [];
+  try {
+    var ss = SpreadsheetApp.getActiveSpreadsheet(), tSheet = getOrCreateTreasurySheet(ss), today = getTodayStr(), month = _taxMonth();
+    if (taxSum > 0) {
+      tSheet.appendRow([cc, today, '[세금] 스마트 월급 공제 (' + taxCnt + '명)', '수입', taxSum, '승인', '교사', today]);
+      lines.push('🏛️ 걷은 세금 ' + taxSum.toLocaleString() + ' 머니가 국고에 들어갔어요.');
+    }
+    var m = _taxUsageLoad(ss, cc), st = getTreasuryStatus(cc), bal = st.success ? st.balance : 0, used = 0, changed = false;
+    m.items.forEach(function (it) {
+      var amt = Math.round(Number(it.amount) || 0);
+      if (!it.on || amt <= 0 || m.done[it.id] === month) return;
+      if (bal < amt) { lines.push('⚠️ 국고가 모자라 "' + it.name + '"(' + amt.toLocaleString() + ' 머니)은 이번에 쓰지 못했어요. (국고 ' + bal.toLocaleString() + ' 머니)'); return; }
+      tSheet.appendRow([cc, today, '[세금 사용] ' + it.name + ' (' + month.replace('-', '년 ') + '월)', '지출', amt, '승인', '교사', today]);
+      bal -= amt; used += amt; m.done[it.id] = month; changed = true;
+      lines.push('💸 세금 사용: ' + it.name + ' ' + amt.toLocaleString() + ' 머니');
+    });
+    if (changed) _taxUsageSave(ss, cc, m);
+    if (used) lines.push('🏛️ 이번 달 세금 사용 ' + used.toLocaleString() + ' 머니가 국고에서 빠져나갔어요. (남은 국고 ' + bal.toLocaleString() + ' 머니)');
+    SpreadsheetApp.flush();
+  } catch (e) { lines.push('⚠️ 세금 처리 중 문제가 있었어요: ' + e.message); }
+  return lines;
+}
+
+// 매달 세금 사용 화면: 항목·이번 달 사용 여부·국고 잔액
+function getTaxUsage(classCode) {
+  try {
+    var ss = SpreadsheetApp.getActiveSpreadsheet(), cc = cleanText(classCode), m = _taxUsageLoad(ss, cc), month = _taxMonth(), st = getTreasuryStatus(cc);
+    return { success: true, month: month, treasury: st.success ? st.balance : null,
+      items: m.items.map(function (it) { return { id: it.id, name: it.name, amount: Number(it.amount) || 0, on: !!it.on, usedThisMonth: m.done[it.id] === month }; }) };
+  } catch (e) { return { success: false, msg: e.message }; }
+}
+// 선생님: 세금 사용 항목 저장 items=[{id?, name, amount, on}] (20개까지)
+function setTaxUsage(classCode, items, byTeacher) {
+  try {
+    if (byTeacher !== true) return { success: false, msg: '세금 사용 항목은 선생님만 정할 수 있어요.' };
+    var ss = SpreadsheetApp.getActiveSpreadsheet(), cc = cleanText(classCode), m = _taxUsageLoad(ss, cc), list = [];
+    (items || []).slice(0, 20).forEach(function (it, i) {
+      var name = String((it && it.name) || '').trim().slice(0, 30), amt = Number(it && it.amount);
+      if (!name) return;
+      if (!isFinite(amt) || amt < 0 || Math.floor(amt) !== amt) throw new Error('"' + name + '" 금액을 0 이상의 자연수로 적어 주세요.');
+      var id = String((it && it.id) || '').replace(/[^\w-]/g, '').slice(0, 30) || ('t' + Date.now().toString(36) + i);
+      list.push({ id: id, name: name, amount: amt, on: !!(it && it.on) });
+    });
+    var keep = {}; list.forEach(function (x) { if (m.done[x.id]) keep[x.id] = m.done[x.id]; });
+    m.items = list; m.done = keep;
+    _taxUsageSave(ss, cc, m); SpreadsheetApp.flush();
+    var r = getTaxUsage(cc), on = list.filter(function (x) { return x.on; }), sum = on.reduce(function (s, x) { return s + x.amount; }, 0);
+    r.msg = '세금 사용 항목 ' + list.length + '개를 저장했어요.' + (on.length ? '\n다음 월급 지급 때 켜진 항목 ' + on.length + '개(' + sum.toLocaleString() + ' 머니)가 국고에서 빠져나가요. (항목마다 한 달에 한 번)' : '');
     return r;
   } catch (e) { return { success: false, msg: e.message }; }
 }

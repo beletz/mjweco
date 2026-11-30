@@ -375,6 +375,10 @@
       style="padding:11px 22px;border-radius:12px;font-size:14px;font-weight:700;cursor:pointer;font-family:'Pretendard',sans-serif;transition:all 0.2s;white-space:nowrap;color:#64748B;">
       🪙 화폐 이름
     </div>
+    <div id="slt-taxuse" onclick="salaryTab('taxuse',this)"
+      style="padding:11px 22px;border-radius:12px;font-size:14px;font-weight:700;cursor:pointer;font-family:'Pretendard',sans-serif;transition:all 0.2s;white-space:nowrap;color:#64748B;">
+      🏛️ 매달 세금 사용
+    </div>
   </div>
 
   <!-- ===== 패널 1: 직업 기본 급여표 ===== -->
@@ -503,6 +507,26 @@
   </div>
 
   <!-- ===== 패널 4: 화폐 이름 ===== -->
+  <!-- ===== 패널: 🏛️ 매달 세금 사용 (app.js loadTaxUsage) ===== -->
+  <div id="sal-panel-taxuse" style="display:none;">
+    <div class="tu-wrap">
+      <div class="tu-head"><div class="tu-title">🏛️ 매달 세금 사용</div><div id="tu-treasury" class="tu-tr">국고 -</div></div>
+      <div class="tu-flow">
+        <div><b>① 월급 지급 실행</b><span>스마트 월급의 지출(공제) 항목 = 학생들에게서 걷는 <b>세금</b></span></div>
+        <div class="tu-arrow">→</div>
+        <div><b>② 국고로</b><span>걷은 세금 합계가 국세청 국고에 <b>수입</b>으로 자동 기록</span></div>
+        <div class="tu-arrow">→</div>
+        <div><b>③ 세금 사용</b><span>아래에서 켠 항목만큼 국고에서 <b>지출</b>로 자동으로 빠져나가요 (항목마다 한 달에 한 번)</span></div>
+      </div>
+      <div id="tu-list"><div class="empty-msg">불러오는 중...</div></div>
+      <div class="tu-btns">
+        <button class="btn btn-outline btn-sm" onclick="tuAdd()">+ 항목 추가</button>
+        <span id="tu-sum" class="tu-sum"></span>
+        <button class="btn btn-green btn-sm" onclick="tuSave()"><i class="fa-solid fa-floppy-disk"></i> 저장</button>
+      </div>
+    </div>
+  </div>
+
   <div id="sal-panel-currency" style="display:none;">
     <div style="background:white;border:1.5px solid #E2E8F0;border-radius:14px;padding:18px 20px;max-width:520px;">
       <div style="display:flex;align-items:baseline;gap:10px;margin-bottom:12px;">
