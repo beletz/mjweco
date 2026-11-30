@@ -479,6 +479,14 @@
           style="background:#EFF6FF;color:#3B82F6;border:1.5px solid #BFDBFE;padding:9px 15px;border-radius:10px;font-size:13px;font-weight:600;cursor:pointer;font-family:'Pretendard',sans-serif;">
           ⚙️ 항목 설정
         </button>
+        <button onclick="printSmartPayroll()"
+          style="background:#FFF7ED;color:#C2410C;border:1.5px solid #FED7AA;padding:9px 15px;border-radius:10px;font-size:13px;font-weight:700;cursor:pointer;font-family:'Pretendard',sans-serif;">
+          🖨️ 인쇄 · PDF 저장
+        </button>
+        <button onclick="printPayslips()"
+          style="background:#FFF7ED;color:#C2410C;border:1.5px solid #FED7AA;padding:9px 15px;border-radius:10px;font-size:13px;font-weight:700;cursor:pointer;font-family:'Pretendard',sans-serif;">
+          ✂️ 개인 명세서 (15명/장)
+        </button>
         <button id="sp-run-btn" onclick="executeSmartPayrollUI()"
           style="background:#10B981;color:white;border:none;padding:9px 18px;border-radius:10px;font-size:13px;font-weight:700;cursor:pointer;font-family:'Pretendard',sans-serif;box-shadow:0 3px 10px rgba(16,185,129,0.3);">
           🚀 급여 지급 실행
@@ -1831,7 +1839,8 @@
     <div class="sc">
       <div class="st">
         <i class="fa-solid fa-trophy" style="color:var(--yellow);"></i> 학생별 자산 현황
-        <button class="btn btn-outline btn-sm" style="margin-left:auto;" onclick="loadAssetInspect()"><i class="fa-solid fa-rotate-right"></i> 조회</button>
+        <button class="btn btn-outline btn-sm" style="margin-left:auto;" onclick="printAssetReport()">🖨️ 인쇄 · PDF 저장</button>
+        <button class="btn btn-outline btn-sm" onclick="loadAssetInspect()"><i class="fa-solid fa-rotate-right"></i> 조회</button>
       </div>
       <div id="ai-cards-container"><div class="empty-msg">조회 버튼을 눌러주세요.</div></div>
     </div>
