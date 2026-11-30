@@ -47,6 +47,7 @@
     else if (id === 'wt-seat') { if (typeof loadSeatMap === 'function') loadSeatMap('wt-seat-box'); }
     else if (id === 'wt-donate') loadDonate();
     else if (id === 'wt-hof') loadHof();
+    else if (id === 'wt-settle') loadSettle();
   }
 
   // ======================================================================
@@ -420,6 +421,45 @@
   // ======================================================================
   // 🏆 명예의 전당 — 달마다 분야별 1~3위 (서버 getHallOfFame). 내 순위도 보여 줌
   // ======================================================================
+
+  // ======================================================================
+  // 🧾 월말정산 명세서 (본인 것만 · 선생님은 고른 학생) — 서버 getMyMonthSettle
+  // ======================================================================
+  var msIdx = 0;
+  function loadSettle() {
+    var box = $('wt-settle-box'), sno = target();
+    if (!sno) { box.innerHTML = empty('🧾', '학생을 고르면 월말정산 명세서가 보여요.'); return; }
+    box.innerHTML = '<div class="empty-msg">불러오는 중...</div>';
+    google.script.run.withSuccessHandler(function (r) {
+      if (!r || !r.success) { box.innerHTML = fail(r && r.msg); return; }
+      msIdx = 0; renderSettle(r);
+    }).withFailureHandler(function (e) { box.innerHTML = fail(e); }).getMyMonthSettle(cc(), sno);
+  }
+  var settleData = null;
+  window.settleGo = function (d) { if (!settleData) return; msIdx = Math.max(0, Math.min(settleData.list.length - 1, msIdx + d)); renderSettle(settleData); };
+  function renderSettle(r) {
+    settleData = r;
+    var box = $('wt-settle-box'), c = r.cfg, x = r.list[msIdx];
+    var guide = '<div class="mss-guide">📅 <b>다음 정산 기준</b> · 소득의 <b>' + c.saveBelow + '% 이상</b> 쓰면 절약세가 없어요. <b>' + c.refundAbove + '%를 넘게</b> 쓰면 넘게 쓴 금액의 ' + c.refundRate + '%를 환급받아요. ' + c.saveBelow + '%보다 적게 쓰면 카드 잔액의 ' + c.saveRate + '%를 절약세로 내요.<br><small>인정 소비: 매점·도매 구매, 간식, 아바타, 세금, 기부, 임대료·자리 매입, 복권, 주식(산 금액 − 판 금액) · 예금과 벌금은 빼요.</small></div>';
+    if (!x) { box.innerHTML = '<div class="mss-head"><div class="mss-title">🧾 월말정산 명세서</div></div>' + empty('🧾', '아직 받은 월말정산 명세서가 없어요.') + guide; return; }
+    var k = { tax: ['🐷 절약세', 'tax'], none: ['🙂 정산 없음', 'none'], refund: ['🎁 환급', 'refund'], na: ['➖ 대상 아님', 'na'] }[x.kind] || ['-', ''];
+    var res = x.kind === 'tax' ? '−' + won(x.amount) : x.kind === 'refund' ? '+' + won(x.amount) : '0 머니';
+    var why = x.kind === 'tax' ? '소비율이 ' + x.cfg.saveBelow + '%보다 적어서 카드 잔액 ' + won(x.card) + '의 ' + x.cfg.saveRate + '%를 냈어요.'
+      : x.kind === 'refund' ? '소비율이 ' + x.cfg.refundAbove + '%를 넘어서 넘게 쓴 금액의 ' + x.cfg.refundRate + '%를 돌려받았어요.' + (x.ratioPct < 100 ? ' 국고 재원이 모자라 원래 ' + won(x.raw) + '에서 <b>' + x.ratioPct + '%</b>로 줄었어요.' : '')
+      : x.kind === 'na' ? '이 달에는 소득이 없어서 정산 대상이 아니었어요.' : '소비율이 ' + x.cfg.saveBelow + '% ~ ' + x.cfg.refundAbove + '% 사이라 내거나 받을 돈이 없어요.';
+    var pct = x.ratio == null ? 0 : Math.min(100, x.ratio);
+    var h = '<div class="mss-head"><div class="mss-title">🧾 월말정산 명세서</div><div class="mss-month">' +
+      (msIdx < r.list.length - 1 ? '<button class="hof-nav" onclick="settleGo(1)" aria-label="이전 달">◀</button>' : '') + '<b>' + x.label + '</b>' +
+      (msIdx > 0 ? '<button class="hof-nav" onclick="settleGo(-1)" aria-label="다음 달">▶</button>' : '') + '</div></div>';
+    h += '<div class="mss-card ' + k[1] + '"><div class="mss-grid">' +
+      '<div><small>💼 소득</small><b>' + won(x.income) + '</b></div><div><small>🛒 인정 소비</small><b>' + won(x.spend) + '</b></div><div><small>📊 소비율</small><b>' + (x.ratio == null ? '-' : x.ratio + '%') + '</b></div></div>' +
+      '<div class="mss-bar"><span style="width:' + pct + '%"></span><i style="left:' + Math.min(100, x.cfg.saveBelow) + '%"></i><i style="left:' + Math.min(100, x.cfg.refundAbove) + '%"></i></div>' +
+      '<div class="mss-bar-lb"><span style="left:' + Math.min(100, x.cfg.saveBelow) + '%">' + x.cfg.saveBelow + '%</span><span style="left:' + Math.min(100, x.cfg.refundAbove) + '%">' + x.cfg.refundAbove + '%</span></div>' +
+      '<div class="mss-res"><span class="ms-kind ' + k[1] + '">' + k[0] + '</span><b>' + res + '</b></div><div class="mss-why">' + why + '</div></div>';
+    box.innerHTML = h + guide;
+    motion(box.children);
+  }
+
   var hofMonth = '';
   function ymShift(ym, d) { var p = ym.split('-'), t = new Date(+p[0], +p[1] - 1 + d, 1); return t.getFullYear() + '-' + ('0' + (t.getMonth() + 1)).slice(-2); }
   function loadHof() {

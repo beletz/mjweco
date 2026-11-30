@@ -6434,3 +6434,194 @@ function setStockTipTexts(classCode, good, bad, byTeacher) {
     return { success: true, msg: (g || b ? '🔮 정보 문장을 저장했어요.' : '🔮 기본 문장으로 되돌렸어요.') + ' (호재 ' + p.good.length + '개 · 악재 ' + p.bad.length + '개)' };
   } catch (e) { return { success: false, msg: e.message }; }
 }
+
+
+// ==========================================
+// 🧾 월말 정산 (소비 연말정산) — 마스터 → 급여 지급 → 🧾 월말 정산
+//  - 그 달 소득과 인정 소비로 소비율을 계산해, 너무 적게 쓰면 절약세(국고로), 많이 쓰면 환급(국고에서)
+//  - 같은 달은 한 번만(MonthSettle 시트의 done[정산 월]로 막음). 한 번 실행이 한 Firestore 트랜잭션이라 중간에 끊겨도 잔액이 어긋나지 않음
+//  - 시트 MonthSettle [학급코드, JSON {cfg, done:{'yyyy-MM':{at, by, summary, cfg, rows}}}]
+// ==========================================
+var MS_DEFAULT = { saveBelow: 20, saveRate: 2, refundAbove: 50, refundRate: 10, refundCap: 1000, poolPct: 10 };
+// 거래 기록 '구분'별 분류: 소득 / 인정 소비 (그 밖은 모두 제외)
+var MS_INCOME = { '스마트월급': 1, '월급지급': 1, '주급지급': 1, '알바비': 1, '보상지급': 1, '교사지급': 1, '일괄지급': 1, '개별지급': 1, '교사수동지급': 1, '도매판매': 1 };
+var MS_SPEND = { '도매구매': 1, '아바타': 1, '간식': 1, '세금': 1, '기부': 1, '증권정보': 1, '학생직접입력': 1 };
+// 복권·부동산: 들어온 돈은 소득, 나간 돈은 소비 / 도매취소: 산 사람 환불은 소비에서 빼고, 판 사람 회수는 소득에서 뺌
+// 주식: 그 달 (산 금액 − 판 금액)이 +일 때만 소비 (사고팔기를 되풀이해 소비율을 부풀리지 못하게)
+
+function _msSheet(ss) {
+  var sh = ss.getSheetByName('MonthSettle');
+  if (!sh) { sh = ss.insertSheet('MonthSettle'); sh.appendRow(['학급코드', '설정JSON']); }
+  return sh;
+}
+function _msLoad(ss, cc) {
+  var d = _msSheet(ss).getDataRange().getValues();
+  for (var i = 1; i < d.length; i++) if (cleanText(d[i][0]) === cc) {
+    try { var o = JSON.parse(String(d[i][1] || '{}')); o.cfg = _msCfg(o.cfg); o.done = o.done || {}; return o; } catch (e) {}
+  }
+  return { cfg: _msCfg(null), done: {} };
+}
+function _msSave(ss, cc, o) {
+  var sh = _msSheet(ss), d = sh.getDataRange().getValues(), json = JSON.stringify(o);
+  for (var i = 1; i < d.length; i++) if (cleanText(d[i][0]) === cc) { sh.getRange(i + 1, 2).setValue(json); return; }
+  sh.appendRow([cc, json]);
+}
+function _msCfg(c) {
+  var o = {}; c = c || {};
+  Object.keys(MS_DEFAULT).forEach(function (k) { var v = Number(c[k]); o[k] = isFinite(v) && c[k] !== '' && c[k] != null ? v : MS_DEFAULT[k]; });
+  return o;
+}
+function _msCheckCfg(c) {
+  var pct = { saveBelow: '절약세 기준 소비율', saveRate: '절약세율', refundAbove: '환급 기준 소비율', refundRate: '환급률', poolPct: '환급 재원(국고 %)' };
+  for (var k in pct) if (!(c[k] >= 0 && c[k] <= 100)) return pct[k] + '은(는) 0 ~ 100 사이로 적어 주세요.';
+  if (!(c.saveBelow < c.refundAbove)) return '절약세 기준 소비율(' + c.saveBelow + '%)은 환급 기준 소비율(' + c.refundAbove + '%)보다 작아야 해요.';
+  if (!(c.refundCap >= 0) || Math.floor(c.refundCap) !== c.refundCap || c.refundCap > 10000000) return '1인당 환급 상한은 0 이상의 자연수로 적어 주세요. (0 = 상한 없음)';
+  return '';
+}
+function _msYm(v) {
+  if (v instanceof Date) return Utilities.formatDate(v, 'Asia/Seoul', 'yyyy-MM');
+  return String(v || '').trim().slice(0, 7);
+}
+function _msThisMonth() { return Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM'); }
+function _msPrevMonth(ym) { var p = ym.split('-'), y = +p[0], m = +p[1] - 1; if (m < 1) { m = 12; y--; } return y + '-' + (m < 10 ? '0' : '') + m; }
+function _msLabel(ym) { var p = ym.split('-'); return (+p[0]) + '년 ' + (+p[1]) + '월'; }
+
+// 계산만 (돈은 안 움직임)
+function _msCompute(ss, cc, ym, cfg) {
+  var stu = getOrCreateStudentsSheet(ss).getDataRange().getValues(), list = [], by = {};
+  for (var i = 1; i < stu.length; i++) {
+    if (cleanText(stu[i][0]) !== cc) continue;
+    var sno = cleanText(String(stu[i][1])); if (!sno || sno === '0' || by[sno]) continue;
+    by[sno] = { no: sno, name: String(stu[i][2] || ''), card: Number(stu[i][4]) || 0, income: 0, spend: 0, buy: 0, sell: 0 };
+    list.push(by[sno]);
+  }
+  var tx = getOrCreateTransSheet(ss).getDataRange().getValues();
+  for (var j = 1; j < tx.length; j++) {
+    var r = tx[j]; if (cleanText(r[1]) !== cc || _msYm(r[0]) !== ym) continue;
+    var s = by[cleanText(String(r[2]))]; if (!s) continue;
+    var t = String(r[7] || '').trim(), inc = Number(r[4]) || 0, exp = Number(r[5]) || 0;
+    if (MS_INCOME[t]) s.income += inc - exp;
+    else if (MS_SPEND[t]) s.spend += exp - inc;
+    else if (t === '복권' || t === '부동산') { s.income += inc; s.spend += exp; }
+    else if (t === '도매취소') { s.spend -= inc; s.income -= exp; }
+    else if (t === '주식매수') s.buy += exp;
+    else if (t === '주식매도') s.sell += inc;
+  }
+  var tres = 0; try { tres = Number(getTreasuryStatus(cc).balance) || 0; } catch (te) {}
+  var taxTotal = 0, rawTotal = 0;
+  list.forEach(function (s) {
+    s.spend += Math.max(0, s.buy - s.sell);
+    s.income = Math.max(0, Math.round(s.income)); s.spend = Math.max(0, Math.round(s.spend));
+    delete s.buy; delete s.sell;
+    if (s.income <= 0) { s.kind = 'na'; s.ratio = null; s.amount = 0; return; }
+    var ratio = s.spend / s.income * 100;
+    s.ratio = Math.round(ratio * 10) / 10;
+    if (ratio < cfg.saveBelow) { s.kind = 'tax'; s.amount = Math.floor(Math.max(0, s.card) * cfg.saveRate / 100); taxTotal += s.amount; }
+    else if (ratio > cfg.refundAbove) {
+      var raw = Math.floor((s.spend - s.income * cfg.refundAbove / 100) * cfg.refundRate / 100);
+      if (cfg.refundCap > 0) raw = Math.min(raw, cfg.refundCap);
+      s.kind = 'refund'; s.raw = Math.max(0, raw); s.amount = s.raw; rawTotal += s.raw;
+    } else { s.kind = 'none'; s.amount = 0; }
+  });
+  var pool = taxTotal + Math.floor(Math.max(0, tres) * cfg.poolPct / 100), ratioPct = 100, paid = rawTotal;
+  if (rawTotal > pool) {
+    var k = rawTotal > 0 ? pool / rawTotal : 0; paid = 0;
+    list.forEach(function (s) { if (s.kind === 'refund') { s.amount = Math.floor(s.raw * k); paid += s.amount; } });
+    ratioPct = Math.floor(k * 1000) / 10;
+  }
+  var sig = list.map(function (s) { return s.no + ':' + s.kind + ':' + s.amount; }).join('|');
+  return { rows: list, sig: sig, summary: {
+    taxTotal: taxTotal, taxCnt: list.filter(function (s) { return s.kind === 'tax'; }).length,
+    refundRaw: rawTotal, refundPaid: paid, refundCnt: list.filter(function (s) { return s.kind === 'refund'; }).length,
+    noneCnt: list.filter(function (s) { return s.kind === 'none'; }).length, naCnt: list.filter(function (s) { return s.kind === 'na'; }).length,
+    pool: pool, ratioPct: ratioPct, treasuryBefore: tres, treasuryAfter: tres + taxTotal - paid } };
+}
+
+function getMonthSettle(classCode, byTeacher) {
+  try {
+    if (byTeacher !== true) return { success: false, msg: '선생님만 볼 수 있어요.' };
+    var ss = SpreadsheetApp.getActiveSpreadsheet(), cc = cleanText(classCode), o = _msLoad(ss, cc), now = _msThisMonth();
+    var hist = Object.keys(o.done).sort().reverse().map(function (ym) { var d = o.done[ym]; return { ym: ym, label: _msLabel(ym), at: d.at, by: d.by, summary: d.summary, cfg: d.cfg, rows: d.rows }; });
+    var tres = 0; try { tres = Number(getTreasuryStatus(cc).balance) || 0; } catch (te) {}
+    return { success: true, cfg: o.cfg, defaults: MS_DEFAULT, thisMonth: now, defaultMonth: _msPrevMonth(now), doneMonths: Object.keys(o.done), history: hist, treasury: tres };
+  } catch (e) { return { success: false, msg: e.message }; }
+}
+
+function setMonthSettleConfig(classCode, cfg, byTeacher) {
+  try {
+    if (byTeacher !== true) return { success: false, msg: '월말 정산 설정은 선생님만 바꿀 수 있어요.' };
+    var c = _msCfg(cfg), bad = _msCheckCfg(c); if (bad) return { success: false, msg: bad };
+    var ss = SpreadsheetApp.getActiveSpreadsheet(), cc = cleanText(classCode), o = _msLoad(ss, cc);
+    o.cfg = c; _msSave(ss, cc, o);
+    return { success: true, cfg: c, msg: '🧾 월말 정산 설정을 저장했어요. 다음 정산부터 적용돼요.' };
+  } catch (e) { return { success: false, msg: e.message }; }
+}
+
+function previewMonthSettle(classCode, ym, byTeacher) {
+  try {
+    if (byTeacher !== true) return { success: false, msg: '선생님만 볼 수 있어요.' };
+    ym = String(ym || '');
+    if (!/^\d{4}-\d{2}$/.test(ym)) return { success: false, msg: '정산 월을 골라 주세요.' };
+    if (ym > _msThisMonth()) return { success: false, msg: '아직 오지 않은 달은 정산할 수 없어요.' };
+    var ss = SpreadsheetApp.getActiveSpreadsheet(), cc = cleanText(classCode), o = _msLoad(ss, cc);
+    if (o.done[ym]) { var d = o.done[ym]; return { success: true, done: true, ym: ym, label: _msLabel(ym), rows: d.rows, summary: d.summary, cfg: d.cfg, at: d.at }; }
+    var r = _msCompute(ss, cc, ym, o.cfg);
+    return { success: true, done: false, ym: ym, label: _msLabel(ym), isThisMonth: ym === _msThisMonth(), rows: r.rows, summary: r.summary, cfg: o.cfg, sig: r.sig };
+  } catch (e) { return { success: false, msg: e.message }; }
+}
+
+// 확정: 미리보기 때와 결과(sig)가 같아야 실행. 학생 카드 · 거래 기록 · 국고 · 정산 기록을 한 번에 씀
+function confirmMonthSettle(classCode, ym, sig, byTeacher) {
+  var lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(5000);
+    if (byTeacher !== true) return { success: false, msg: '월말 정산은 선생님만 할 수 있어요.' };
+    ym = String(ym || '');
+    if (!/^\d{4}-\d{2}$/.test(ym) || ym > _msThisMonth()) return { success: false, msg: '정산 월이 올바르지 않아요.' };
+    var ss = SpreadsheetApp.getActiveSpreadsheet(), cc = cleanText(classCode), o = _msLoad(ss, cc);
+    if (o.done[ym]) return { success: false, msg: _msLabel(ym) + '은(는) 이미 정산했어요. 같은 달은 한 번만 정산할 수 있어요.' };
+    var r = _msCompute(ss, cc, ym, o.cfg);
+    if (r.sig !== String(sig || '')) return { success: false, changed: true, msg: '미리보기 뒤에 거래나 잔액이 바뀌었어요. 미리보기를 다시 눌러 확인한 뒤 확정해 주세요.' };
+    var stuSheet = getOrCreateStudentsSheet(ss), sd = stuSheet.getDataRange().getValues(), rowOf = {};
+    for (var i = 1; i < sd.length; i++) if (cleanText(sd[i][0]) === cc) { var k = cleanText(String(sd[i][1])); if (!rowOf[k]) rowOf[k] = i; }
+    var tSheet = getOrCreateTransSheet(ss), today = getTodayStr(), lb = _msLabel(ym), c = o.cfg;
+    r.rows.forEach(function (s) {
+      if (!(s.amount > 0) || rowOf[s.no] == null) return;
+      var idx = rowOf[s.no], card = Number(sd[idx][4]) || 0, newCard;
+      if (s.kind === 'tax') {
+        newCard = card - s.amount;
+        tSheet.appendRow([today, cc, s.no, '[월말정산] ' + lb + ' 절약세 (소비율 ' + s.ratio + '% < ' + c.saveBelow + '%, 잔액의 ' + c.saveRate + '%)', '', s.amount, newCard, '월말정산']);
+      } else if (s.kind === 'refund') {
+        newCard = card + s.amount;
+        tSheet.appendRow([today, cc, s.no, '[월말정산] ' + lb + ' 소비 환급 (소비율 ' + s.ratio + '% > ' + c.refundAbove + '%' + (r.summary.ratioPct < 100 ? ', ' + r.summary.ratioPct + '%로 줄여 지급' : '') + ')', s.amount, '', newCard, '월말정산']);
+      } else return;
+      stuSheet.getRange(idx + 1, 5).setValue(newCard); sd[idx][4] = newCard;
+    });
+    var tr = getOrCreateTreasurySheet(ss);
+    if (r.summary.taxTotal > 0) tr.appendRow([cc, today, '[월말정산] ' + lb + ' 절약세 (' + r.summary.taxCnt + '명)', '수입', r.summary.taxTotal, '승인', '교사', today]);
+    if (r.summary.refundPaid > 0) tr.appendRow([cc, today, '[월말정산] ' + lb + ' 소비 환급 (' + r.summary.refundCnt + '명)', '지출', r.summary.refundPaid, '승인', '교사', today]);
+    o.done[ym] = { at: Date.now(), by: '선생님', summary: r.summary, cfg: c, rows: r.rows };
+    _msSave(ss, cc, o);
+    try { CacheService.getScriptCache().removeAll(['students_' + cc]); } catch (ce) {}
+    SpreadsheetApp.flush();
+    return { success: true, msg: '🧾 ' + lb + ' 월말 정산을 마쳤어요.\n절약세 ' + r.summary.taxTotal.toLocaleString() + ' 머니(' + r.summary.taxCnt + '명) → 국고\n환급 ' + r.summary.refundPaid.toLocaleString() + ' 머니(' + r.summary.refundCnt + '명) ← 국고' + (r.summary.ratioPct < 100 ? '\n(재원이 모자라 환급을 ' + r.summary.ratioPct + '%로 줄였어요)' : '') };
+  } catch (e) {
+    if (e.message.match(/lock/i)) return { success: false, msg: '🚦 서버가 혼잡합니다. 잠시 후 다시 시도해주세요.' };
+    return { success: false, msg: e.message };
+  } finally { lock.releaseLock(); }
+}
+
+// 학생 명세서: 그 학생 줄만 돌려줌 (다른 학생 기록은 보내지 않음)
+function getMyMonthSettle(classCode, studentNo) {
+  try {
+    var ss = SpreadsheetApp.getActiveSpreadsheet(), cc = cleanText(classCode), sno = cleanText(String(studentNo == null ? '' : studentNo));
+    if (!sno) return { success: false, msg: '학생을 골라 주세요.' };
+    var o = _msLoad(ss, cc), list = [];
+    Object.keys(o.done).sort().reverse().forEach(function (ym) {
+      var d = o.done[ym], me = (d.rows || []).filter(function (x) { return x.no === sno; })[0];
+      if (me) list.push({ ym: ym, label: _msLabel(ym), income: me.income, spend: me.spend, ratio: me.ratio, kind: me.kind, amount: me.amount, raw: me.raw || 0,
+        ratioPct: me.kind === 'refund' ? d.summary.ratioPct : 100, cfg: d.cfg, card: me.card });
+    });
+    return { success: true, list: list, cfg: o.cfg };
+  } catch (e) { return { success: false, msg: e.message }; }
+}

@@ -4007,7 +4007,7 @@ function salMotion(targets, dy){
 }
 
 function salaryTab(mode, el) {
-  ['table','quick','smart','currency','taxuse'].forEach(function(m){
+  ['table','quick','smart','currency','taxuse','settle'].forEach(function(m){
     var t=$('slt-'+m);
     if(t){ t.style.background='transparent'; t.style.color='#64748B'; t.style.boxShadow='none'; }
     var p=$('sal-panel-'+m);
@@ -4021,6 +4021,7 @@ function salaryTab(mode, el) {
   if(mode==='quick') refreshPaySels();
   if(mode==='smart') initSmartPayroll();
   if(mode==='taxuse') loadTaxUsage();
+  if(mode==='settle') loadMonthSettle();
 }
 
 // ── 🏛️ 매달 세금 사용 (서버 getTaxUsage · setTaxUsage) ──
@@ -6011,4 +6012,117 @@ function buildAssetReportHtml(st, reList){
   h+='</tbody><tfoot><tr><td colspan="4">합 계</td><td class="m">'+w(tot.card)+'</td><td class="m">'+w(tot.bank)+'</td><td class="m">'+w(tot.stock)+'</td><td class="m fin">'+w(tot.fin)+'</td><td class="m">'+w(tot.re)+'</td><td></td></tr></tfoot></table>';
   h+='<div class="ft"><div>금융 자산 = 카드 + 예금 + 주식(지금 시세) · 부동산은 지금 매매가(뉴스 반영)로 따로 적었어요 · 순위는 금융 자산 기준</div><div class="sign">재산조사국장 확인<span></span></div></div>';
   return h+'</body></html>';
+}
+
+
+// ============================================================
+// 🧾 월말 정산 (마스터 → 급여 지급 → 🧾 월말 정산) — 서버 getMonthSettle · previewMonthSettle · confirmMonthSettle · setMonthSettleConfig
+// ============================================================
+var _ms = null, _msPrev = null;
+var MS_FIELDS = [
+  { k: 'saveBelow', t: '절약세 기준 소비율', u: '% 미만', h: '이보다 적게 쓰면 절약세' },
+  { k: 'saveRate', t: '절약세율', u: '%', h: '정산 때 카드 잔액의 몇 % (예금은 빼고)' },
+  { k: 'refundAbove', t: '환급 기준 소비율', u: '% 초과', h: '이보다 많이 쓰면 환급' },
+  { k: 'refundRate', t: '환급률', u: '%', h: '기준을 넘게 쓴 금액의 몇 %' },
+  { k: 'refundCap', t: '1인당 환급 상한', u: '머니', h: '0이면 상한 없음' },
+  { k: 'poolPct', t: '환급 재원 한도', u: '% (국고)', h: '이번 달 절약세 + 국고 잔액의 몇 %까지' }
+];
+var MS_KIND = { tax: ['🐷 절약세', 'tax'], none: ['🙂 정산 없음', 'none'], refund: ['🎁 환급', 'refund'], na: ['➖ 대상 아님', 'na'] };
+function msWon(n) { return (Number(n) || 0).toLocaleString() + ' 머니'; }
+
+function loadMonthSettle() {
+  var box = $('ms-body'); if (!box || !_adminCC) return;
+  google.script.run.withSuccessHandler(function (r) {
+    if (!r || !r.success) { box.innerHTML = '<div class="empty-msg">불러오지 못했어요: ' + esc(r && r.msg) + '</div>'; return; }
+    _ms = r; _msPrev = null;
+    renderMonthSettle();
+  }).withFailureHandler(function (e) { box.innerHTML = '<div class="empty-msg">오류: ' + esc(e.message) + '</div>'; }).getMonthSettle(_adminCC, _isTeacher === true);
+}
+function renderMonthSettle() {
+  var box = $('ms-body'), c = _ms.cfg, keep = ($('ms-month') || {}).value || _ms.defaultMonth;
+  if ($('ms-treasury')) $('ms-treasury').textContent = '🏛️ 지금 국고 ' + msWon(_ms.treasury);
+  var h = '<div class="ms-rule">' +
+    '<div class="ms-rule-c tax"><b>🐷 절약세</b><span>소비율 <b>' + c.saveBelow + '% 미만</b><br>카드 잔액의 ' + c.saveRate + '% → 국고</span></div>' +
+    '<div class="ms-rule-c none"><b>🙂 정산 없음</b><span>소비율 <b>' + c.saveBelow + '% ~ ' + c.refundAbove + '%</b></span></div>' +
+    '<div class="ms-rule-c refund"><b>🎁 환급</b><span>소비율 <b>' + c.refundAbove + '% 초과</b><br>넘게 쓴 금액의 ' + c.refundRate + '% ← 국고</span></div></div>';
+  h += '<details class="ms-card ms-set"><summary>⚙️ 정산 기준 바꾸기 <small>저장하면 다음 정산부터 적용돼요</small></summary><div class="ms-set-grid">' +
+    MS_FIELDS.map(function (f) {
+      return '<label class="ms-f"><span class="ms-f-t">' + f.t + '</span><span class="ms-f-in"><input type="number" min="0" step="' + (f.k === 'refundCap' ? 1 : 0.5) + '" id="ms-c-' + f.k + '" value="' + c[f.k] + '"><em>' + f.u + '</em></span><small>' + f.h + '</small></label>';
+    }).join('') + '</div><div class="ms-set-btns"><button class="btn btn-outline btn-sm" onclick="msCfgDefault()">↩️ 기본값</button><button class="btn btn-green btn-sm" onclick="msCfgSave()"><i class="fa-solid fa-floppy-disk"></i> 기준 저장</button></div></details>';
+  h += '<div class="ms-card ms-run"><div class="ms-run-row"><label class="ms-month-lb">정산할 달 <input type="month" id="ms-month" max="' + _ms.thisMonth + '" value="' + keep + '" onchange="msMonthChanged()"></label>' +
+    '<span id="ms-month-st" class="ms-st"></span>' +
+    '<button class="btn ms-btn-pre" onclick="msPreview()">🔍 미리보기</button>' +
+    '<button class="btn ms-btn-go" id="ms-go" onclick="msConfirm()" disabled>✅ 정산 확정</button></div>' +
+    '<div class="ms-note">💡 <b>미리보기</b>는 돈을 움직이지 않고 계산만 보여 줘요. 미리보기를 본 뒤에 <b>정산 확정</b>을 누를 수 있어요. 같은 달은 한 번만 정산돼요.</div>' +
+    '<div id="ms-result"></div></div>';
+  h += '<div class="ms-card"><div class="ms-h">📚 정산 기록</div>' + (_ms.history.length ? '<div class="ms-hist">' + _ms.history.map(function (x, i) {
+    var s = x.summary || {};
+    return '<button class="ms-hist-i" onclick="msShowHist(' + i + ')"><b>' + x.label + '</b><span>🐷 ' + msWon(s.taxTotal) + ' · 🎁 ' + msWon(s.refundPaid) + (s.ratioPct < 100 ? ' (' + s.ratioPct + '%)' : '') + '</span></button>';
+  }).join('') + '</div>' : '<div class="empty-msg">아직 정산한 달이 없어요.</div>') + '</div>';
+  box.innerHTML = h;
+  msMonthChanged();
+}
+function msMonthChanged() {
+  var ym = ($('ms-month') || {}).value, st = $('ms-month-st'), done = _ms && _ms.doneMonths.indexOf(ym) >= 0;
+  _msPrev = null; if ($('ms-go')) $('ms-go').disabled = true; if ($('ms-result')) $('ms-result').innerHTML = '';
+  if (st) { st.className = 'ms-st' + (done ? ' done' : ''); st.textContent = !ym ? '' : done ? '✅ 정산 완료' : ym === _ms.thisMonth ? '⏳ 이번 달 (아직 진행 중)' : '🕓 아직 정산 안 함'; }
+}
+function msCfgRead() { var o = {}; MS_FIELDS.forEach(function (f) { o[f.k] = Number(($('ms-c-' + f.k) || {}).value); }); return o; }
+function msCfgDefault() { MS_FIELDS.forEach(function (f) { if ($('ms-c-' + f.k)) $('ms-c-' + f.k).value = _ms.defaults[f.k]; }); }
+function msCfgSave() {
+  var c = msCfgRead();
+  for (var i = 0; i < MS_FIELDS.length; i++) { var v = c[MS_FIELDS[i].k]; if (!isFinite(v) || v < 0) return alert(MS_FIELDS[i].t + '을(를) 0 이상의 숫자로 적어 주세요.'); }
+  if (c.saveBelow >= c.refundAbove) return alert('절약세 기준 소비율은 환급 기준 소비율보다 작아야 해요.');
+  google.script.run.withSuccessHandler(function (r) {
+    if (!r || !r.success) return alert((r && r.msg) || '저장하지 못했어요.');
+    showToast('✅ ' + r.msg); loadMonthSettle();
+  }).withFailureHandler(function (e) { alert('오류: ' + e.message); }).setMonthSettleConfig(_adminCC, c, _isTeacher === true);
+}
+function msPreview() {
+  var ym = ($('ms-month') || {}).value; if (!ym) return alert('정산할 달을 골라 주세요.');
+  showLoading();
+  google.script.run.withSuccessHandler(function (r) {
+    hideLoading();
+    if (!r || !r.success) return alert((r && r.msg) || '계산하지 못했어요.');
+    _msPrev = r.done ? null : r;
+    $('ms-go').disabled = !!r.done;
+    $('ms-result').innerHTML = msTable(r, r.done ? '✅ ' + r.label + '은(는) 이미 정산했어요. (저장된 결과)' : '🔍 ' + r.label + ' 미리보기 — 아직 돈은 움직이지 않았어요' + (r.isThisMonth ? ' · ⚠️ 이번 달은 아직 끝나지 않았어요' : ''));
+    if (typeof salMotion === 'function') salMotion($('ms-result').children, 10);
+  }).withFailureHandler(function (e) { hideLoading(); alert('오류: ' + e.message); }).previewMonthSettle(_adminCC, ym, _isTeacher === true);
+}
+function msTable(r, title) {
+  var s = r.summary || {}, c = r.cfg || {};
+  var h = '<div class="ms-res-title">' + title + '</div><div class="ms-sum">' +
+    '<div class="ms-tile tax"><small>🐷 절약세 총액</small><b>' + msWon(s.taxTotal) + '</b><span>' + (s.taxCnt || 0) + '명 → 국고</span></div>' +
+    '<div class="ms-tile refund"><small>🎁 환급 총액</small><b>' + msWon(s.refundPaid) + '</b><span>' + (s.refundCnt || 0) + '명' + (s.ratioPct < 100 ? ' · 조정 전 ' + msWon(s.refundRaw) + ' → <b>' + s.ratioPct + '%</b>로 줄임' : ' · 조정 없음') + '</span></div>' +
+    '<div class="ms-tile pool"><small>💰 환급 재원 한도</small><b>' + msWon(s.pool) + '</b><span>절약세 + 국고의 ' + c.poolPct + '%</span></div>' +
+    '<div class="ms-tile tr"><small>🏛️ 정산 후 국고</small><b>' + msWon(s.treasuryAfter) + '</b><span>지금 ' + msWon(s.treasuryBefore) + '</span></div></div>';
+  h += '<div class="ms-tbl-wrap"><table class="ms-tbl"><thead><tr><th>학생</th><th>소득</th><th>인정 소비</th><th>소비율</th><th>구분</th><th>금액</th></tr></thead><tbody>' +
+    (r.rows || []).map(function (x) {
+      var k = MS_KIND[x.kind] || ['-', ''], amt = x.kind === 'tax' ? '−' + msWon(x.amount) : x.kind === 'refund' ? '+' + msWon(x.amount) + (x.raw !== x.amount ? '<small>원래 ' + msWon(x.raw) + '</small>' : '') : '-';
+      return '<tr class="k-' + k[1] + '"><td>' + esc(x.no) + '번 ' + esc(x.name) + '</td><td>' + msWon(x.income) + '</td><td>' + msWon(x.spend) + '</td><td>' + (x.ratio == null ? '-' : x.ratio + '%') +
+        '</td><td><span class="ms-kind ' + k[1] + '">' + k[0] + '</span></td><td class="ms-amt">' + amt + '</td></tr>';
+    }).join('') + '</tbody></table></div>';
+  h += '<div class="ms-note">📌 소득: 월급·주급·알바비·보상·판매 수입·부동산 수입·복권 당첨 / 인정 소비: 매점·도매 구매, 간식, 아바타, 세금, 기부, 부동산(임대료·매입), 복권, 증권 정보, 지출 기록, 주식(산 금액 − 판 금액) / 제외: 예금, 벌금, 교사 조정, 지난 월말정산</div>';
+  return h;
+}
+function msShowHist(i) {
+  var x = _ms.history[i]; if (!x) return;
+  if ($('ms-month')) $('ms-month').value = x.ym; msMonthChanged();
+  $('ms-result').innerHTML = msTable(x, '📚 ' + x.label + ' 정산 기록 (' + new Date(x.at).toLocaleDateString('ko-KR') + ' 확정)');
+  $('ms-result').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+async function msConfirm() {
+  var p = _msPrev; if (!p) return alert('먼저 미리보기를 눌러 결과를 확인해 주세요.');
+  var s = p.summary;
+  if (!await uiConfirm('🧾 [' + p.label + ' 월말 정산 확정]\n\n🐷 절약세 ' + msWon(s.taxTotal) + ' (' + s.taxCnt + '명) → 국고\n🎁 환급 ' + msWon(s.refundPaid) + ' (' + s.refundCnt + '명) ← 국고' + (s.ratioPct < 100 ? '\n   (재원이 모자라 ' + s.ratioPct + '%로 줄여서 지급)' : '') + '\n🏛️ 정산 후 국고 ' + msWon(s.treasuryAfter) + (p.isThisMonth ? '\n\n⚠️ 이번 달은 아직 끝나지 않았어요. 지금 정산하면 남은 날의 거래는 반영되지 않아요.' : '') + '\n\n같은 달은 다시 정산할 수 없어요. 확정할까요?')) return;
+  showLoading();
+  google.script.run.withSuccessHandler(function (r) {
+    hideLoading();
+    if (!r || !r.success) { alert((r && r.msg) || '정산하지 못했어요.'); if (r && r.changed) msMonthChanged(); return; }
+    showToast('✅ ' + r.msg);
+    var ym = p.ym; loadMonthSettle();
+    setTimeout(function () { if ($('ms-month')) { $('ms-month').value = ym; msMonthChanged(); msPreview(); } }, 900);
+    if (typeof loadList === 'function') loadList();
+  }).withFailureHandler(function (e) { hideLoading(); alert('오류: ' + e.message); }).confirmMonthSettle(_adminCC, p.ym, p.sig, _isTeacher === true);
 }

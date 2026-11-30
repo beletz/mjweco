@@ -379,6 +379,10 @@
       style="padding:11px 22px;border-radius:12px;font-size:14px;font-weight:700;cursor:pointer;font-family:'Pretendard',sans-serif;transition:all 0.2s;white-space:nowrap;color:#64748B;">
       🏛️ 매달 세금 사용
     </div>
+    <div id="slt-settle" onclick="salaryTab('settle',this)"
+      style="padding:11px 22px;border-radius:12px;font-size:14px;font-weight:700;cursor:pointer;font-family:'Pretendard',sans-serif;transition:all 0.2s;white-space:nowrap;color:#64748B;">
+      🧾 월말 정산
+    </div>
   </div>
 
   <!-- ===== 패널 1: 직업 기본 급여표 ===== -->
@@ -524,6 +528,14 @@
         <span id="tu-sum" class="tu-sum"></span>
         <button class="btn btn-green btn-sm" onclick="tuSave()"><i class="fa-solid fa-floppy-disk"></i> 저장</button>
       </div>
+    </div>
+  </div>
+
+  <!-- ===== 패널: 🧾 월말 정산 (app.js loadMonthSettle) ===== -->
+  <div id="sal-panel-settle" style="display:none;">
+    <div class="ms-wrap">
+      <div class="tu-head"><div class="tu-title">🧾 월말 정산 <small class="ms-sub">소비 연말정산</small></div><div id="ms-treasury" class="tu-tr">국고 -</div></div>
+      <div id="ms-body"><div class="empty-msg">불러오는 중...</div></div>
     </div>
   </div>
 
@@ -1194,6 +1206,7 @@
             <div class="dt" onclick="walletTab('wt-donate',this)">💝 국고 기부</div>
             <div class="dt" onclick="walletTab('wt-seat',this)">🏫 우리 반 자리</div>
             <div class="dt" onclick="walletTab('wt-hof',this)">🏆 명예의 전당</div>
+            <div class="dt" onclick="walletTab('wt-settle',this)">🧾 월말정산</div>
           </div>
         </div>
         <!-- 📚 내 과제 현황 -->
@@ -1237,6 +1250,7 @@
         <div class="tc" id="wt-donate"><div id="wt-donate-box"><div class="empty-msg">불러오는 중...</div></div></div>
         <!-- 🏆 명예의 전당 (wallet-tabs.js) -->
         <div class="tc" id="wt-hof"><div id="wt-hof-box"><div class="empty-msg">불러오는 중...</div></div></div>
+        <div class="tc" id="wt-settle"><div id="wt-settle-box"><div class="empty-msg">불러오는 중...</div></div></div>
         <!-- 🏫 우리 반 자리 (seatmap.js) -->
         <div class="tc" id="wt-seat"><div class="info-box">🏫 내가 앉는 자리에는 <b>나</b> 표시가 있어요. 내 자리를 누르면 혜택을 보고, 내가 주인인 자리는 🏛️ 공공임대에 등록할 수 있어요.</div><div id="wt-seat-box"><div class="empty-msg">불러오는 중...</div></div></div>
         <!-- 📈 나의 주식 -->
