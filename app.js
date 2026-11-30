@@ -2426,8 +2426,8 @@ function renderLeaseBoard(){
   else h+='<div class="stw"><table class="stb"><thead><tr><th>자리</th><th>주인</th><th>매주 국고 지급</th><th>보류액</th><th>이번 주</th></tr></thead><tbody>'+
     r.publics.map(function(p){ return '<tr><td><b>'+esc(p.assetNo)+'</b> '+esc(p.name)+(p.on?'':' <span class="ls-cnt">해제됨</span>')+'</td><td>'+esc(p.owner)+'</td><td>'+(p.on?w(p.pay):'-')+'</td><td>'+(p.held?'<b class="ls-held">'+w(p.held)+'</b>':'-')+'</td><td>'+(p.paidWeek?'✅ 정산함':'⏳ 아직')+'</td></tr>'; }).join('')+'</tbody></table></div>';
   // 설정
-  var inp=function(k,lb,unit,ro){ return '<label class="lc">'+lb+'<span><input id="lc-'+k+'" type="number" value="'+c[k]+'"'+(ro?' disabled':'')+'> '+unit+'</span></label>'; };
-  h+='<div class="ls-sec">⚙️ 임대 설정 '+(t?'':'<span class="ls-cnt">선생님만 바꿀 수 있어요</span>')+'</div><div class="lc-grid">'+
+  var inp=function(k,lb,unit,ro){ return '<label class="lcf">'+lb+'<span><input id="lc-'+k+'" type="number" value="'+c[k]+'"'+(ro?' disabled':'')+'> '+unit+'</span></label>'; };
+  h+='<div class="ls-sec">⚙️ 임대 설정 '+(t?'':'<span class="ls-cnt">선생님만 바꿀 수 있어요</span>')+'</div><div class="lcf-grid">'+
     inp('pubPct','🏛️ 공공임대 국고 지급 (시장 월세의)','%',!t)+inp('capPct','🛡️ 월세 상한 (세입자 주급의)','%',!t)+
     inp('lateFee','💸 연체료 (유예 기간 안에 낼 때)','머니',!t)+inp('graceDays','⏳ 유예 기간','일',!t)+inp('creditPenalty','📉 연체 신용 하락','점',!t)+'</div>'+
     (t?'<button class="btn btn-green btn-sm" onclick="leaseCfgSave()"><i class="fa-solid fa-floppy-disk"></i> 설정 저장</button>':'');
@@ -2731,9 +2731,9 @@ function loadCouponAdmin(){
   google.script.run.withSuccessHandler(function(r){
     renderCouponUsers(r,'cp-admin-list');
     var b=$('cp-admin-cfg'); if(!b||!r||!r.success) return;
-    var c=r.cfg, inp=function(k,lb,unit,step){ return '<label class="lc">'+lb+'<span><input id="cp-'+k+'" type="number" step="'+(step||1)+'" value="'+c[k]+'"> '+unit+'</span></label>'; };
-    b.innerHTML='<div class="lc-grid">'+
-      '<label class="lc">🛒 매점에서 판매<span><input id="cp-on" type="checkbox" style="width:22px;height:22px;"'+(c.on?' checked':'')+'> 팔기</span></label>'+
+    var c=r.cfg, inp=function(k,lb,unit,step){ return '<label class="lcf">'+lb+'<span><input id="cp-'+k+'" type="number" step="'+(step||1)+'" value="'+c[k]+'"> '+unit+'</span></label>'; };
+    b.innerHTML='<div class="lcf-grid">'+
+      '<label class="lcf">🛒 매점에서 판매<span><input id="cp-on" type="checkbox" style="width:22px;height:22px;"'+(c.on?' checked':'')+'> 팔기</span></label>'+
       inp('price','💰 가격','머니')+inp('threshold','📉 구매 가능 기준 (이 점수 미만)','점')+inp('mult','✖️ 배율','배',0.5)+inp('days','⏳ 효과 기간','일')+'</div>'+
       '<button class="btn btn-green btn-sm" onclick="saveCouponConfig()"><i class="fa-solid fa-floppy-disk"></i> 설정 저장</button>'+
       '<span style="font-size:13px;color:var(--gray);margin-left:8px;">이미 산 쿠폰은 산 때의 배율·기간 그대로예요.</span>';
@@ -5710,11 +5710,12 @@ async function printSmartPayroll(){
   if(!_payrollList.length || !$('sp-base-0')) return alert('먼저 스마트 월급 표를 불러와 주세요.');
   if(document.activeElement && document.activeElement.blur) document.activeElement.blur();
   var now=new Date(), wk=Math.ceil((now.getDate()+new Date(now.getFullYear(),now.getMonth(),1).getDay())/7);
-  var title=await uiPrompt('🖨️ 명세표 제목을 적어 주세요.\n(인쇄 창이 열리면 \'인쇄\' 또는 \'PDF로 저장\'을 고르면 돼요)', (now.getMonth()+1)+'월 '+wk+'주차 우리 반 급여 명세표');
+  var title=await uiPrompt('🖨️ 명세표 제목을 적어 주세요.\n(다음 창에서 📄 PDF 파일로 저장 또는 🖨️ 인쇄를 골라요)', (now.getMonth()+1)+'월 '+wk+'주차 우리 반 급여 명세표');
   if(title===null||title===undefined) return;
-  var h=buildPayrollPrintHtml(String(title).trim()||'우리 반 급여 명세표');
+  title=String(title).trim()||'우리 반 급여 명세표';
+  var h=buildPayrollPrintHtml(title);
   if(!h) return alert('인쇄할 학생이 없어요.');
-  printDoc(h, true);
+  printDoc(h, true, title);
 }
 // ✂️ 학생 개인 급여 명세서 — A4 한 장에 3칸 × 5줄 = 15명, 넘으면 다음 장 (오려서 나눠 줌)
 async function printPayslips(){
@@ -5723,17 +5724,37 @@ async function printPayslips(){
   var now=new Date(), wk=Math.ceil((now.getDate()+new Date(now.getFullYear(),now.getMonth(),1).getDay())/7);
   var title=await uiPrompt('✂️ 개인 명세서 제목을 적어 주세요.\n(A4 한 장에 15명씩, 점선을 따라 오려서 나눠 줘요)', (now.getMonth()+1)+'월 '+wk+'주차 급여 명세서');
   if(title===null||title===undefined) return;
-  var h=buildPayslipsHtml(String(title).trim()||'급여 명세서');
+  title=String(title).trim()||'급여 명세서';
+  var h=buildPayslipsHtml(title);
   if(!h) return alert('인쇄할 학생이 없어요.');
-  printDoc(h, false);
+  printDoc(h, false, title+' (개인별)');
 }
-// 숨은 틀에 그려서 인쇄 창 열기 (팝업 차단 걱정 없음). fitOne=true면 한 장에 들어가도록 글자를 줄이고 세로·가로 중 고름
-function printDoc(h, fitOne){
+// 📄 PDF 파일로 저장할지 🖨️ 인쇄할지 고르는 창 → 'pdf' | 'print' | null
+function choosePdfOrPrint(){
+  return new Promise(function(resolve){
+    var m=document.createElement('div'); m.className='pp-choose';
+    m.innerHTML='<div class="pp-card"><div class="pp-t">어떻게 할까요?</div>'+
+      '<button class="pp-btn pdf" data-v="pdf">📄 PDF 파일로 저장<small>바로 내려받아요 (인쇄 창 없이)</small></button>'+
+      '<button class="pp-btn prt" data-v="print">🖨️ 인쇄하기<small>프린터로 바로 뽑아요</small></button>'+
+      '<button class="pp-x" data-v="">취소</button></div>';
+    m.addEventListener('click',function(e){
+      var b=e.target.closest('[data-v]'); if(!b && e.target!==m) return;
+      var v=b?b.getAttribute('data-v'):''; m.remove(); resolve(v||null);
+    });
+    document.body.appendChild(m);
+  });
+}
+var HTML2PDF_SRC='https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js';
+// 숨은 틀에 그려서 📄 PDF 파일로 저장하거나 🖨️ 인쇄 창 열기 (팝업 차단 걱정 없음)
+//  fitOne=true면 한 장에 들어가도록 글자를 줄이고 세로·가로 중 고름. fileName = PDF 파일 이름
+async function printDoc(h, fitOne, fileName){
+  var mode=await choosePdfOrPrint(); if(!mode) return;
   var old=$('sp-print-frame'); if(old) old.remove();
   var fr=document.createElement('iframe'); fr.id='sp-print-frame';
-  // 실제 인쇄 영역 크기(A4 − 여백 12mm, 96dpi)로 화면 밖에 그려 보고, 넘치면 글자를 줄여 한 장에 맞춤.
+  // 실제 인쇄 영역 크기(A4 − 여백, 96dpi)로 화면 밖에 그려 보고, 넘치면 글자를 줄여 한 장에 맞춤.
   //  세로·가로를 둘 다 해 보고 글자를 더 크게 쓸 수 있는 방향으로 인쇄
-  fr.style.cssText='position:fixed;left:-20000px;top:0;width:703px;height:1032px;border:0;';
+  var margin=fitOne?12:8, land=false;
+  fr.style.cssText='position:fixed;left:-20000px;top:0;width:'+(fitOne?703:733)+'px;height:1032px;border:0;';
   document.body.appendChild(fr);
   var doc=fr.contentWindow.document; doc.open(); doc.write(h); doc.close();
   var fit=function(){
@@ -5746,11 +5767,33 @@ function printDoc(h, fitOne){
       while((root.scrollHeight>H+2 || root.scrollWidth>W+2) && fs>9){ fs-=0.5; setFs(fs); }
       return fs;
     };
-    var p=tryAt(false), l=tryAt(true), land=l>p;
+    var p=tryAt(false), l=tryAt(true); land=l>p;
     var pg=doc.getElementById('pg'); if(pg) pg.textContent='@page{size:A4 '+(land?'landscape':'portrait')+';margin:12mm}';
     tryAt(land);
   };
-  var go=function(){ try{ fit(); fr.contentWindow.focus(); fr.contentWindow.print(); }catch(e){ alert('인쇄 창을 열지 못했어요: '+e.message); } };
+  // 📄 PDF: 틀 안에서 html2pdf(html2canvas + jsPDF)로 A4 PDF를 만들어 바로 내려받음
+  var savePdf=function(){
+    if(typeof showLoading==='function') showLoading();
+    var done=function(msg){ if(typeof hideLoading==='function') hideLoading(); if(msg) alert(msg); };
+    var s=doc.createElement('script'); s.src=HTML2PDF_SRC;
+    s.onerror=function(){ done('PDF 도구를 불러오지 못했어요. 인터넷 연결을 확인하거나 🖨️ 인쇄하기 → PDF로 저장을 써 주세요.'); };
+    s.onload=function(){
+      var name=String(fileName||'문서').replace(/[\\\\/:*?"<>|]/g,'_')+'.pdf';
+      fr.contentWindow.html2pdf().set({
+        margin: margin, filename: name, image: { type:'jpeg', quality:0.96 },
+        html2canvas: { scale:2, useCORS:true, backgroundColor:'#ffffff' },
+        jsPDF: { unit:'mm', format:'a4', orientation: land?'landscape':'portrait' },
+        pagebreak: { mode:['css','legacy'], after:'.page' }
+      }).from(doc.body).save().then(function(){ done(); showToast('📄 '+name+' 을(를) 내려받았어요.', 3500); })
+        .catch(function(e){ done('PDF를 만들지 못했어요: '+(e&&e.message||e)); });
+    };
+    doc.head.appendChild(s);
+  };
+  var go=function(){
+    try{ fit(); }catch(e){}
+    if(mode==='pdf') return savePdf();
+    try{ fr.contentWindow.focus(); fr.contentWindow.print(); }catch(e){ alert('인쇄 창을 열지 못했어요: '+e.message); }
+  };
   var waitFonts=function(){ (doc.fonts&&doc.fonts.ready?doc.fonts.ready:Promise.resolve()).then(function(){ setTimeout(go,150); }); };
   if(doc.readyState==='complete') waitFonts(); else fr.onload=waitFonts;
 }
@@ -5877,7 +5920,7 @@ function printAssetReport(){
       if(!st||!st.success) return alert((st&&st.msg)||'자산 정보를 불러오지 못했어요.');
       var h=buildAssetReportHtml(st, (re&&re.success)?re.list:[]);
       if(!h) return alert('인쇄할 학생이 없어요.');
-      printDoc(h, true);
+      var d=new Date(); printDoc(h, true, '학생별 자산 보고서 '+d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate());
     }).withFailureHandler(function(e){ hideLoading(); alert('오류: '+e.message); }).getRealEstateList(cc);
   }).withFailureHandler(function(e){ hideLoading(); alert('오류: '+e.message); }).getClassStats(cc);
 }

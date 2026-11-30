@@ -1257,10 +1257,10 @@ body:has(#view-master-dashboard.active) ::-webkit-scrollbar-thumb{ border-color:
 .ls-cnt{font-size:12px;color:#B45309;background:#FFFBEB;border-radius:999px;padding:1px 7px;white-space:nowrap}
 .ls-held{color:#B91C1C}
 .ls-note{font-size:14px;color:#92400E;background:#FFFBEB;border-radius:10px;padding:8px 12px;margin-top:8px;line-height:1.5}
-.lc-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-bottom:10px}
-.lc{display:flex;flex-direction:column;justify-content:space-between;gap:6px;width:100%;box-sizing:border-box;margin:0;font-size:14px;color:var(--ink-2);background:#F8FAFC;border-radius:10px;padding:9px 11px}
-.lc span{display:flex;align-items:center;gap:6px;font-size:15px;color:var(--dark)}
-.lc input{width:90px;padding:7px 9px;border:2px solid var(--line-strong);border-radius:8px;font-size:16px;font-family:inherit}
+.lcf-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-bottom:10px}
+.lcf{display:flex;flex-direction:column;justify-content:space-between;gap:6px;width:100%;box-sizing:border-box;margin:0;font-size:14px;color:var(--ink-2);background:#F8FAFC;border-radius:10px;padding:9px 11px}
+.lcf span{display:flex;align-items:center;gap:6px;font-size:15px;color:var(--dark)}
+.lcf input{width:90px;padding:7px 9px;border:2px solid var(--line-strong);border-radius:8px;font-size:16px;font-family:inherit}
 .sm-pop-card{max-height:calc(100vh - 32px);overflow-y:auto;box-sizing:border-box}
 
 /* ===== 💝 국고 기부 (wallet-tabs.js · 마스터 → 세금 관리) ===== */
@@ -1367,3 +1367,13 @@ body:has(#view-master-dashboard.active) ::-webkit-scrollbar-thumb{ border-color:
 .ms-head.open{background:#DBEAFE;color:#1E3A8A}
 .ms-head span:last-child{font-weight:600;font-size:14px}
 .ms-empty{padding:18px;text-align:center;color:#64748B;background:#F8FAFC;border-radius:12px;font-size:15px;margin:4px 0}
+
+/* ===== 📄 PDF 저장 / 🖨️ 인쇄 고르기 (app.js choosePdfOrPrint) ===== */
+.pp-choose{position:fixed;inset:0;z-index:99990;background:rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center;padding:16px}
+.pp-card{background:#fff;border-radius:20px;padding:22px;width:100%;max-width:360px;display:grid;gap:10px;box-shadow:0 20px 50px rgba(0,0,0,.2)}
+.pp-t{font-family:'Jua',sans-serif;font-size:22px;color:#1E293B;text-align:center;margin-bottom:4px}
+.pp-btn{display:flex;flex-direction:column;align-items:flex-start;gap:2px;border:2px solid #E2E8F0;background:#fff;border-radius:14px;padding:14px 16px;font-size:18px;font-weight:700;font-family:inherit;cursor:pointer;text-align:left;color:#1E293B}
+.pp-btn small{font-size:13px;font-weight:400;color:#64748B}
+.pp-btn.pdf{border-color:#93C5FD;background:#EFF6FF}.pp-btn.pdf:hover{background:#DBEAFE}
+.pp-btn.prt{border-color:#FDBA74;background:#FFF7ED}.pp-btn.prt:hover{background:#FFEDD5}
+.pp-x{border:none;background:#F1F5F9;color:#64748B;border-radius:12px;padding:11px;font-size:15px;font-family:inherit;cursor:pointer}
