@@ -6027,6 +6027,33 @@ var MS_FIELDS = [
   { k: 'refundCap', t: '1인당 환급 상한', u: '머니', h: '0이면 상한 없음' },
   { k: 'poolPct', t: '환급 재원 한도', u: '% (국고)', h: '이번 달 절약세 + 국고 잔액의 몇 %까지' }
 ];
+// 📖 월말 정산 기준 설명 (선생님 화면 · 학생 명세서 함께 씀). c = 지금 기준값, 예시 숫자도 기준값으로 계산
+function msExplainHtml(c, forStudent) {
+  var W = function (n) { return Math.floor(n).toLocaleString() + ' 머니'; };
+  var inc = 10000, lowPct = Math.max(0, Math.floor(c.saveBelow / 2)), lowSpend = inc * lowPct / 100, card = 6000;
+  var tax = Math.floor(card * c.saveRate / 100);
+  var midPct = Math.round((c.saveBelow + c.refundAbove) / 2), hiPct = Math.min(100, c.refundAbove + 30), hiSpend = inc * hiPct / 100;
+  var over = hiSpend - inc * c.refundAbove / 100, ref = Math.floor(over * c.refundRate / 100), capped = c.refundCap > 0 && ref > c.refundCap;
+  var tr = 20000, poolTax = 300, pool = poolTax + Math.floor(tr * c.poolPct / 100), want = pool * 2;
+  var sec = function (ic, t, body, cls) { return '<div class="mse-sec' + (cls ? ' ' + cls : '') + '"><div class="mse-t">' + ic + ' ' + t + '</div>' + body + '</div>'; };
+  var ex = function (s) { return '<div class="mse-ex">✏️ <b>예시</b> ' + s + '</div>'; };
+  var h = '<details class="mse"' + (forStudent ? '' : '') + '><summary>📖 정산 기준 자세히 알아보기 <small>소득 · 인정 소비 · 소비율 · 절약세 · 환급</small></summary><div class="mse-body">';
+  h += sec('🤔', '월말 정산은 왜 할까요?', '<p>돈을 벌기만 하고 전혀 쓰지 않으면 우리 반 가게와 나라 살림이 돌아가지 않아요. 그래서 한 달 동안 <b>번 돈에 비해 얼마나 썼는지</b>를 보고, 너무 적게 쓴 사람은 <b>절약세</b>를 조금 내고, 많이 쓴 사람은 <b>환급</b>으로 조금 돌려받아요. 진짜 나라의 <b>연말정산</b>을 한 달 단위로 해 보는 거예요.</p>');
+  h += sec('💼', '소득 — 그 달에 번 돈', '<p>월급 · 주급 · 알바비 · 특별 보상, 도매상에서 물건을 팔아 번 돈, 부동산(월세·전세)으로 받은 돈, 복권 당첨금이에요.</p><p class="mse-no">❌ 소득이 아닌 것: 예금에서 돌려받은 돈, 선생님이 잔액을 고친 것, 지난 월말정산 환급</p><p>그 달 소득이 <b>0원</b>이면 소비율을 셀 수 없어서 <b>➖ 대상 아님</b>이에요.</p>');
+  h += sec('🛒', '인정 소비 — 우리 반 나라 안에서 쓴 돈', '<p>매점·도매상 구매, 간식, 아바타 아이템, 세금, 국고 기부, 월세·전세·자리 매입, 복권, 증권 정보, 지출로 기록한 돈이에요.</p><p>📈 <b>주식</b>은 그 달에 <b>산 금액 − 판 금액</b>이 남을 때만 소비로 쳐요. (5,000 머니어치 사고 5,000 머니어치 팔면 소비 0)</p><p class="mse-no">❌ 소비가 아닌 것: <b>예금</b>(돈을 모아 두는 것), <b>벌금</b>(벌을 받은 것), 선생님 잔액 조정, 지난 월말정산 절약세</p>');
+  h += sec('📊', '소비율 — 번 돈 중에 쓴 돈의 비율', '<div class="mse-f">소비율 = 인정 소비 ÷ 소득 × 100</div>' + ex('한 달에 ' + W(inc) + '를 벌고 ' + W(inc * midPct / 100) + '를 썼어요 → ' + (inc * midPct / 100).toLocaleString() + ' ÷ ' + inc.toLocaleString() + ' × 100 = <b>' + midPct + '%</b>') +
+    '<div class="mse-scale"><span class="tax">0% ~ ' + c.saveBelow + '% 미만<br><b>🐷 절약세</b></span><span class="none">' + c.saveBelow + '% ~ ' + c.refundAbove + '%<br><b>🙂 정산 없음</b></span><span class="refund">' + c.refundAbove + '% 초과<br><b>🎁 환급</b></span></div>');
+  h += sec('🐷', '절약세 — 너무 적게 썼을 때 (소비율 ' + c.saveBelow + '% 미만)', '<div class="mse-f">절약세 = 정산할 때 카드 잔액 × ' + c.saveRate + '%</div><p>쓰지 않고 쌓아 둔 돈에 조금 붙는 세금이에요. <b>예금에 넣어 둔 돈은 빼고 카드 잔액에만</b> 붙어요. 걷은 절약세는 <b>국고</b>로 들어가요.</p>' +
+    ex('소득 ' + W(inc) + ', 소비 ' + W(lowSpend) + ' → 소비율 ' + lowPct + '% (' + c.saveBelow + '% 미만) → 카드 잔액이 ' + W(card) + '면 절약세 <b>' + W(tax) + '</b>'), 'tax');
+  h += sec('🙂', '정산 없음 (소비율 ' + c.saveBelow + '% ~ ' + c.refundAbove + '%)', '<p>알맞게 쓰고 알맞게 모았어요. 내는 돈도 받는 돈도 없어요.</p>' + ex('소득 ' + W(inc) + ', 소비 ' + W(inc * midPct / 100) + ' → 소비율 ' + midPct + '% → <b>0 머니</b>'), 'none');
+  h += sec('🎁', '환급 — 많이 썼을 때 (소비율 ' + c.refundAbove + '% 초과)', '<div class="mse-f">환급 = (인정 소비 − 소득 × ' + c.refundAbove + '%) × ' + c.refundRate + '%</div><p>기준(' + c.refundAbove + '%)보다 <b>넘게 쓴 부분</b>의 ' + c.refundRate + '%를 국고에서 돌려줘요. 쓴 돈 전부가 아니라 넘게 쓴 부분에만 붙어요.' + (c.refundCap > 0 ? ' 한 사람이 받을 수 있는 환급은 최대 <b>' + W(c.refundCap) + '</b>예요.' : ' 한 사람당 상한은 없어요.') + '</p>' +
+    ex('소득 ' + W(inc) + ', 소비 ' + W(hiSpend) + ' → 소비율 ' + hiPct + '% → 넘게 쓴 금액 ' + hiSpend.toLocaleString() + ' − ' + (inc * c.refundAbove / 100).toLocaleString() + ' = ' + W(over) + ' → × ' + c.refundRate + '% = <b>' + W(ref) + '</b>' + (capped ? ' → 상한 때문에 <b>' + W(c.refundCap) + '</b>' : '')) +
+    '<p class="mse-no">⚠️ 환급을 받으려고 일부러 많이 쓰면 손해예요. ' + W(over) + '를 더 써서 ' + W(ref) + '만 돌려받으니까요.</p>', 'refund');
+  h += sec('💰', '환급 재원 한도 — 국고가 모자랄 때', '<div class="mse-f">환급에 쓸 수 있는 돈 = 이번 달 절약세 합계 + 국고 잔액 × ' + c.poolPct + '%</div><p>환급하려는 돈을 모두 합친 금액이 이 한도보다 많으면, 환급받는 <b>모든 사람의 금액을 같은 비율로</b> 줄여요. 줄인 비율은 결과와 명세서에 나와요.</p>' +
+    ex('국고 ' + W(tr) + ', 이번 달 절약세 ' + W(poolTax) + ' → 한도 ' + poolTax.toLocaleString() + ' + ' + Math.floor(tr * c.poolPct / 100).toLocaleString() + ' = ' + W(pool) + '. 환급 합계가 ' + W(want) + '면 한도의 2배라서 모두 <b>50%</b>만 받아요 (300 → 150).'));
+  h += sec('📌', '알아 두기', '<ul><li>모든 금액은 1 머니보다 작은 부분을 <b>버려요</b>(내림).</li><li>같은 달은 <b>한 번만</b> 정산해요.</li><li>정산 결과는 용돈기입장에 <b>[월말정산]</b>으로 남고, 내 결과는 🧾 월말정산 명세서에서 볼 수 있어요.</li>' + (forStudent ? '' : '<li>기준을 바꾸면 <b>다음 정산부터</b> 적용돼요. 이미 정산한 달은 그때 기준으로 남아요.</li><li>국고가 너무 줄지 않도록 환급 재원 한도와 1인당 상한을 함께 정해 주세요.</li>') + '</ul>');
+  return h + '</div></details>';
+}
 var MS_KIND = { tax: ['🐷 절약세', 'tax'], none: ['🙂 정산 없음', 'none'], refund: ['🎁 환급', 'refund'], na: ['➖ 대상 아님', 'na'] };
 function msWon(n) { return (Number(n) || 0).toLocaleString() + ' 머니'; }
 
@@ -6045,6 +6072,7 @@ function renderMonthSettle() {
     '<div class="ms-rule-c tax"><b>🐷 절약세</b><span>소비율 <b>' + c.saveBelow + '% 미만</b><br>카드 잔액의 ' + c.saveRate + '% → 국고</span></div>' +
     '<div class="ms-rule-c none"><b>🙂 정산 없음</b><span>소비율 <b>' + c.saveBelow + '% ~ ' + c.refundAbove + '%</b></span></div>' +
     '<div class="ms-rule-c refund"><b>🎁 환급</b><span>소비율 <b>' + c.refundAbove + '% 초과</b><br>넘게 쓴 금액의 ' + c.refundRate + '% ← 국고</span></div></div>';
+  h += msExplainHtml(c, false);
   h += '<details class="ms-card ms-set"><summary>⚙️ 정산 기준 바꾸기 <small>저장하면 다음 정산부터 적용돼요</small></summary><div class="ms-set-grid">' +
     MS_FIELDS.map(function (f) {
       return '<label class="ms-f"><span class="ms-f-t">' + f.t + '</span><span class="ms-f-in"><input type="number" min="0" step="' + (f.k === 'refundCap' ? 1 : 0.5) + '" id="ms-c-' + f.k + '" value="' + c[f.k] + '"><em>' + f.u + '</em></span><small>' + f.h + '</small></label>';

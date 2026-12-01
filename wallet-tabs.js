@@ -441,7 +441,7 @@
     settleData = r;
     var box = $('wt-settle-box'), c = r.cfg, x = r.list[msIdx];
     var guide = '<div class="mss-guide">📅 <b>다음 정산 기준</b> · 소득의 <b>' + c.saveBelow + '% 이상</b> 쓰면 절약세가 없어요. <b>' + c.refundAbove + '%를 넘게</b> 쓰면 넘게 쓴 금액의 ' + c.refundRate + '%를 환급받아요. ' + c.saveBelow + '%보다 적게 쓰면 카드 잔액의 ' + c.saveRate + '%를 절약세로 내요.<br><small>인정 소비: 매점·도매 구매, 간식, 아바타, 세금, 기부, 임대료·자리 매입, 복권, 주식(산 금액 − 판 금액) · 예금과 벌금은 빼요.</small></div>';
-    if (!x) { box.innerHTML = '<div class="mss-head"><div class="mss-title">🧾 월말정산 명세서</div></div>' + empty('🧾', '아직 받은 월말정산 명세서가 없어요.') + guide; return; }
+    if (!x) { box.innerHTML = '<div class="mss-head"><div class="mss-title">🧾 월말정산 명세서</div></div>' + empty('🧾', '아직 받은 월말정산 명세서가 없어요.') + guide + (typeof msExplainHtml === 'function' ? msExplainHtml(c, true) : ''); return; }
     var k = { tax: ['🐷 절약세', 'tax'], none: ['🙂 정산 없음', 'none'], refund: ['🎁 환급', 'refund'], na: ['➖ 대상 아님', 'na'] }[x.kind] || ['-', ''];
     var res = x.kind === 'tax' ? '−' + won(x.amount) : x.kind === 'refund' ? '+' + won(x.amount) : '0 머니';
     var why = x.kind === 'tax' ? '소비율이 ' + x.cfg.saveBelow + '%보다 적어서 카드 잔액 ' + won(x.card) + '의 ' + x.cfg.saveRate + '%를 냈어요.'
@@ -456,7 +456,7 @@
       '<div class="mss-bar"><span style="width:' + pct + '%"></span><i style="left:' + Math.min(100, x.cfg.saveBelow) + '%"></i><i style="left:' + Math.min(100, x.cfg.refundAbove) + '%"></i></div>' +
       '<div class="mss-bar-lb"><span style="left:' + Math.min(100, x.cfg.saveBelow) + '%">' + x.cfg.saveBelow + '%</span><span style="left:' + Math.min(100, x.cfg.refundAbove) + '%">' + x.cfg.refundAbove + '%</span></div>' +
       '<div class="mss-res"><span class="ms-kind ' + k[1] + '">' + k[0] + '</span><b>' + res + '</b></div><div class="mss-why">' + why + '</div></div>';
-    box.innerHTML = h + guide;
+    box.innerHTML = h + guide + (typeof msExplainHtml === 'function' ? msExplainHtml(x.cfg, true) : '');
     motion(box.children);
   }
 
