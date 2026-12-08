@@ -2959,7 +2959,7 @@ function getWholesaleItems(classCode, studentNo) {
     var list  = [], newsPct = _newsEffects(cc).price;
     for (var i = 1; i < data.length; i++) {
       if (cleanText(data[i][0])===cc && cleanText(String(data[i][1]))===sno) {
-        list.push({ rowNo: i, name: String(data[i][2]||''), price: _newsPrice(Number(data[i][3])||0, newsPct), basePrice: Number(data[i][3])||0, stock: Number(data[i][4])||0, sold: Number(data[i][5])||0 });
+        list.push({ rowNo: i, name: String(data[i][2]||''), price: _newsPrice(Number(data[i][3])||0, newsPct), basePrice: Number(data[i][3])||0, stock: Number(data[i][4])||0, sold: Number(data[i][5])||0, desc: String(data[i][6]||'') });
       }
     }
     // 🎟️ 신용 구제 쿠폰: 선생님이 '팔기'로 저장했으면 모든 도매상인 목록에 (재고 무한, 뉴스 물가 영향 없음)
@@ -2974,7 +2974,7 @@ function getWholesaleItems(classCode, studentNo) {
   } catch(e) { return { success: false, msg: e.message }; }
 }
 
-function addWholesaleItemBackend(classCode, studentNo, name, price, stock) {
+function addWholesaleItemBackend(classCode, studentNo, name, price, stock, desc) {
   try {
     var ss    = SpreadsheetApp.getActiveSpreadsheet();
     var sheet = getOrCreateWholesaleItemsSheet(ss);
@@ -2986,7 +2986,8 @@ function addWholesaleItemBackend(classCode, studentNo, name, price, stock) {
       if (cleanText(data[i][0])===cc && cleanText(String(data[i][1]))===sno && cleanText(data[i][2])===cleanText(itemName))
         return { success: false, msg: '이미 등록된 상품명입니다.' };
     }
-    sheet.appendRow([cc, sno, itemName, Number(price)||0, Number(stock)||0, 0]);
+    var d = _wsDesc(desc); if (d === null) return { success: false, msg: '상품 내용은 120글자까지 적을 수 있어요.' };
+    sheet.appendRow([cc, sno, itemName, Number(price)||0, Number(stock)||0, 0, d]);
     SpreadsheetApp.flush();
     return { success: true, msg: '상품이 등록되었습니다.' };
   } catch(e) { return { success: false, msg: e.message }; }
@@ -4928,6 +4929,8 @@ function _newsLoad(classCode) {
   state = state || { issue: 0, draft: null, active: null, snaps: [], history: [] };
   // 공표한 전망은 적용일 0시(기본: 다음 주 월요일)가 되면 저절로 실현됨 (저장은 다음에 상태를 저장할 때 함께)
   if (state.announced && Date.now() >= state.announced.effectiveAt) { state.active = state.announced; state.announced = null; }
+  // 끝나는 날(endAt = 마지막 날 다음 날 0시)이 지나면 저절로 해제 → 원래 값으로
+  if (state.active && state.active.endAt && Date.now() >= state.active.endAt) state.active = null;
   return state;
 }
 function _newsSave(classCode, state) {
@@ -5123,10 +5126,11 @@ function _newsDayLabel(ms) {                            // "11월 30일(월)" (�
 // 뉴스의 변동 %로 전망 문장 만들기 (적용 날짜를 바꾸면 다시 만듦)
 function _newsForecastOf(n, ms) {
   var e = n.effects || {};
-  return _newsForecast(new Date(ms + KST_MS), [['예금 이자율은', e.rate], ['매점 물가는', e.price]].concat(n.estates ? [['자리 매매가는', e.estate], ['자리 임대료는', e.rent]] : []));
+  return _newsForecast(new Date(ms + KST_MS), [['예금 이자율은', e.rate], ['매점 물가는', e.price]].concat(n.estates ? [['자리 매매가는', e.estate], ['자리 임대료는', e.rent]] : []), n.endAt);
 }
-function _newsForecast(next, list) {
-  var when = _newsDayLabel(next.getTime() - KST_MS) + '부터 ';
+// endAt(마지막 날 다음 날 0시)이 있으면 "12월 7일(월)부터 12월 11일(금)까지"
+function _newsForecast(next, list, endAt) {
+  var when = _newsDayLabel(next.getTime() - KST_MS) + '부터 ' + (endAt ? _newsDayLabel(endAt - 86400000) + '까지 ' : '');
   var moves = list.filter(function (x) { return x[1]; });
   if (!moves.length) return '그래서 ' + when + '예금 이자율과 물가는 지금처럼 그대로일 예정이에요.';
   return '그래서 ' + when + moves.map(function (x, i) {
@@ -5236,9 +5240,9 @@ function generateNews(classCode) {
     return _newsView(classCode, state, 'AI가 지금 학급 상태로 새 뉴스를 만들었어요.');
   } catch (e) { return { success: false, msg: e.message }; }
 }
-// 다음 주 전망 공표 — 다음 주 월요일 0시에 저절로 적용됨 (_newsLoad)
+// 다음 주 전망 공표 — 시작 날 0시에 저절로 적용, endYmd 다음 날 0시에 저절로 해제 (_newsLoad)
 // ymd: 적용할 날짜 'yyyy-MM-dd' (그날 0시, 한국 시간). 비우면 다음 주 월요일
-function announceNews(classCode, newsId, ymd) {
+function announceNews(classCode, newsId, ymd, endYmd) {
   try {
     var state = _newsLoad(classCode);
     if (!state.draft || state.draft.id !== newsId) return { success: false, msg: '그사이 뉴스가 새로 만들어졌어요. 화면을 다시 열어 확인해 주세요.' };
@@ -5247,13 +5251,20 @@ function announceNews(classCode, newsId, ymd) {
     else if (ymd) return { success: false, msg: '적용 날짜를 달력에서 골라 주세요.' };
     if (at <= Date.now()) return { success: false, msg: '적용 날짜는 내일부터 고를 수 있어요. (미리 알려 주는 전망이라서요)' };
     if (at > Date.now() + 90 * 86400000) return { success: false, msg: '적용 날짜는 90일 안으로 골라 주세요.' };
+    // 끝나는 날: 그날까지 적용(다음 날 0시에 해제). 비우면 해제할 때까지 계속
+    var endAt = 0, me = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(endYmd || ''));
+    if (me) endAt = Date.UTC(+me[1], +me[2] - 1, +me[3] + 1) - KST_MS;
+    else if (endYmd) return { success: false, msg: '끝나는 날짜를 달력에서 골라 주세요.' };
+    if (endAt && endAt <= at) return { success: false, msg: '끝나는 날짜는 시작 날짜와 같거나 그 뒤여야 해요.' };
+    if (endAt && endAt - at > 60 * 86400000) return { success: false, msg: '적용 기간은 60일까지 정할 수 있어요.' };
     state.draft.announcedAt = Date.now();
     state.draft.effectiveAt = at;
+    state.draft.endAt = endAt || 0;
     state.draft.forecast = _newsForecastOf(state.draft, at);
     state.announced = state.draft;
     state.history = [state.draft].concat((state.history || []).filter(function (h) { return h.id !== newsId; })).slice(0, 10);
     _newsSave(classCode, state);
-    return _newsView(classCode, state, '경제 전망을 공표했어요! ' + _newsDayLabel(at) + ' 0시부터 저절로 적용돼요.');
+    return _newsView(classCode, state, '경제 전망을 공표했어요! ' + _newsDayLabel(at) + ' 0시부터 ' + (endAt ? _newsDayLabel(endAt - 86400000) + '까지 적용되고, 그다음 날 원래 값으로 돌아와요.' : '저절로 적용돼요.'));
   } catch (e) { return { success: false, msg: e.message }; }
 }
 function cancelAnnouncement(classCode) {
@@ -6623,5 +6634,33 @@ function getMyMonthSettle(classCode, studentNo) {
         ratioPct: me.kind === 'refund' ? d.summary.ratioPct : 100, cfg: d.cfg, card: me.card });
     });
     return { success: true, list: list, cfg: o.cfg };
+  } catch (e) { return { success: false, msg: e.message }; }
+}
+
+// 📝 도매상 상품 내용(설명) — WholesaleItems 7번째 칸. 줄바꿈 허용, 120글자까지 (넘으면 null)
+function _wsDesc(v) {
+  var s = String(v == null ? '' : v).replace(/\r/g, '').split('\n').map(function (x) { return x.replace(/\s+/g, ' ').trim(); }).filter(function (x) { return x; }).join('\n');
+  return s.length > 120 ? null : s;
+}
+// 상품 이름 · 가격(정가) · 내용 · 재고를 한 번에 고침 (도매상인 화면 상품 목록의 💾)
+function updateWholesaleItemInfo(classCode, studentNo, rowNo, name, price, desc, stock) {
+  try {
+    var ss = SpreadsheetApp.getActiveSpreadsheet(), sheet = getOrCreateWholesaleItemsSheet(ss), data = sheet.getDataRange().getValues();
+    var cc = cleanText(classCode), sno = cleanText(String(studentNo == null ? '' : studentNo)), r = parseInt(rowNo, 10);
+    if (!(r >= 1 && r < data.length) || cleanText(data[r][0]) !== cc || cleanText(String(data[r][1])) !== sno) return { success: false, msg: '상품을 찾을 수 없어요. 새로고침 후 다시 해 주세요.' };
+    var nm = String(name || '').trim(), pr = Number(price), st = Number(stock), d = _wsDesc(desc);
+    if (!nm) return { success: false, msg: '상품명을 적어 주세요.' };
+    if (nm.length > 30) return { success: false, msg: '상품명은 30글자까지 적을 수 있어요.' };
+    if (!isFinite(pr) || pr < 0 || Math.floor(pr) !== pr) return { success: false, msg: '가격은 0 이상의 자연수로 적어 주세요.' };
+    if (!isFinite(st) || st < 0 || Math.floor(st) !== st) return { success: false, msg: '재고는 0 이상의 자연수로 적어 주세요.' };
+    if (d === null) return { success: false, msg: '상품 내용은 120글자까지 적을 수 있어요.' };
+    for (var i = 1; i < data.length; i++) if (i !== r && cleanText(data[i][0]) === cc && cleanText(String(data[i][1])) === sno && cleanText(data[i][2]) === cleanText(nm))
+      return { success: false, msg: '같은 이름의 상품이 이미 있어요.' };
+    sheet.getRange(r + 1, 3).setValue(nm);
+    sheet.getRange(r + 1, 4).setValue(pr);
+    sheet.getRange(r + 1, 5).setValue(st);
+    sheet.getRange(r + 1, 7).setValue(d);
+    SpreadsheetApp.flush();
+    return { success: true, msg: '"' + nm + '" 상품을 저장했어요.' };
   } catch (e) { return { success: false, msg: e.message }; }
 }
