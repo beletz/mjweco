@@ -1264,6 +1264,7 @@
             <div class="sc" style="margin:0;">
               <div class="st"><i class="fa-solid fa-briefcase" style="color:var(--red);"></i> 나의 보유 주식</div>
               <div id="wt-stk-hold"></div>
+              <div id="wt-stk-tips"></div>
               <div style="font-size:13px;color:var(--gray);margin-top:10px;">💡 주식을 사고팔려면 <b>증권회사 직원</b>에게 부탁하세요.</div>
             </div>
             <div class="sc" style="margin:0;">
@@ -1591,9 +1592,10 @@
       <!-- 🔮 다음 정보 사기 (stock-market.js stkTip*) -->
       <div class="sc stk-tipbox">
         <div class="st"><i class="fa-solid fa-wand-magic-sparkles" style="color:#7C3AED;"></i> 🔮 다음 정보 사기 <span id="stk-tip-price-lb" class="pill" style="margin-left:6px;">정보 1개 - 머니</span></div>
-        <div class="info-box">AI가 <b>다음 변동</b>에서 오를지 내릴지 미리 정해 두었어요. 정보를 사면 <b>📈 호재</b>(오를 예정) 또는 <b>📉 악재</b>(내릴 예정) 소식을 알려 줘요. 정보는 <b>다음 변동 전까지만</b> 쓸모 있고, 날마다 내용이 바뀌어요. 고객은 위의 '주식 사고팔기'에서 고른 학생이에요.</div>
+        <div class="info-box">AI가 <b>다음 변동</b>에서 오를지 내릴지 미리 정해 두었어요. 정보를 사면 <b>📈 호재</b>(오를 예정) 또는 <b>📉 악재</b>(내릴 예정) 소식을 알려 줘요. 정보는 <b>다음 변동 전까지만</b> 쓸모 있고, 날마다 내용이 바뀌어요. <b>학생 → 종목</b>을 고르고 <b>정보 사기</b>를 누르면 그 학생 카드에서 정보 값이 빠지고, 학생의 <b>나의 주식 → 나의 보유 주식</b> 아래에 산 정보가 보여요.</div>
         <div class="stk-tip-row">
-          <select id="stk-tip-stock" class="ci" style="margin-bottom:0;"></select>
+          <select id="stk-tip-customer" class="ci" style="margin-bottom:0;" aria-label="학생" onchange="stkTipCustomer(this.value)"><option value="">-- 학생 고르기 --</option></select>
+          <select id="stk-tip-stock" class="ci" style="margin-bottom:0;" aria-label="종목"></select>
           <button class="sb stk-tip-buy" onclick="stkTipBuy()">🔮 정보 사기</button>
         </div>
         <div id="stk-tip-list"><div class="empty-msg" style="padding:12px;">고객을 고르면 이번에 산 정보가 보여요.</div></div>

@@ -39,6 +39,7 @@
         h += '<option value="' + esc(s.studentNo) + '">' + esc(typeof stuOptLabel === 'function' ? stuOptLabel(s) : s.studentNo + '번 ' + (s.name || '')) + '</option>';
       });
       sel.innerHTML = h;
+      var ts = $('stk-tip-customer'); if (ts) ts.innerHTML = h.replace('-- 고객 선택 --', '-- 학생 고르기 --');
       if (keep && r.list.some(function (s) { return String(s.studentNo) === keep; })) sel.value = keep;
       stkLoadHoldings();
     }).getStudentList(cc());
@@ -321,7 +322,8 @@
 
   window.stkLoadHoldings = function () {
     var who = ($('stk-customer') || {}).value;
-    if (!who) { renderHoldings(null); return; }
+    var ts = $('stk-tip-customer'); if (ts) ts.value = who || '';   // 정보 칸의 학생도 같이
+    if (!who) { renderHoldings(null); stkTipLoad(); return; }
     google.script.run.withSuccessHandler(function (r) { if (r && r.success) { market = r; renderStatus(); renderHoldings(r.holdings); stkTipLoad(); } })
       .getStockMarket(cc(), who);
   };
@@ -349,9 +351,11 @@
       '<div><b>' + x.emoji + ' ' + esc(x.name) + '</b><div class="stk-tip-text">' + esc(x.text) + '</div></div></div>';
   }
   window.stkTipCard = tipCard;
+  // 정보 칸에서 학생을 고르면 위의 '주식 사고팔기' 고객도 같은 학생으로
+  window.stkTipCustomer = function (v) { var s = $('stk-customer'); if (s) { s.value = v; stkLoadHoldings(); } };
   window.stkTipBuy = async function () {
     var who = ($('stk-customer') || {}).value, id = ($('stk-tip-stock') || {}).value;
-    if (!who) return alert('먼저 위의 "주식 사고팔기"에서 고객을 골라 주세요.');
+    if (!who) return alert('먼저 정보를 살 학생을 골라 주세요.');
     var s = null; market.stocks.forEach(function (x) { if (x.id === id) s = x; });
     if (!s) return alert('종목을 골라 주세요.');
     var price = tipInfo ? tipInfo.price : 0, label = ($('stk-customer').selectedOptions[0] || {}).textContent || who + '번';

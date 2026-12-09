@@ -2957,8 +2957,9 @@ function getWholesaleItems(classCode, studentNo) {
     var data  = sheet.getDataRange().getValues();
     var cc    = cleanText(classCode), sno = cleanText(String(studentNo));
     var list  = [], newsPct = _newsEffects(cc).price;
+    // 상품 목록은 학급 전체가 함께 씀(선생님·도매상인 학생 누가 등록해도 모두 보임). 판매 기록·법인세는 판 사람 것
     for (var i = 1; i < data.length; i++) {
-      if (cleanText(data[i][0])===cc && cleanText(String(data[i][1]))===sno) {
+      if (cleanText(data[i][0])===cc) {
         list.push({ rowNo: i, name: String(data[i][2]||''), price: _newsPrice(Number(data[i][3])||0, newsPct), basePrice: Number(data[i][3])||0, stock: Number(data[i][4])||0, sold: Number(data[i][5])||0, desc: String(data[i][6]||'') });
       }
     }
@@ -2983,7 +2984,7 @@ function addWholesaleItemBackend(classCode, studentNo, name, price, stock, desc)
     var itemName = String(name||'').trim();
     if (!itemName || isNaN(parseInt(price))) return { success: false, msg: '상품명과 가격을 입력해 주세요.' };
     for (var i = 1; i < data.length; i++) {
-      if (cleanText(data[i][0])===cc && cleanText(String(data[i][1]))===sno && cleanText(data[i][2])===cleanText(itemName))
+      if (cleanText(data[i][0])===cc && cleanText(data[i][2])===cleanText(itemName))
         return { success: false, msg: '이미 등록된 상품명입니다.' };
     }
     var d = _wsDesc(desc); if (d === null) return { success: false, msg: '상품 내용은 120글자까지 적을 수 있어요.' };
@@ -3101,13 +3102,13 @@ function recordWholesaleSale(classCode, sellerNo, buyerNo, itemName, unitPrice, 
     for (var k = 1; k < itemData.length; k++) {
       if (cleanText(itemData[k][0]) === cc &&
           cleanText(String(itemData[k][2])) === cleanText(String(itemName))) {
-        // 학생 판매자면 본인 상품만
-        if (!isTeacherSeller &&
-            cleanText(String(itemData[k][1])) !== sellerSno) continue;
-        itemRowIdx = k + 1;
-        itemStock  = Number(itemData[k][4]) || 0;
-        curSold    = Number(itemData[k][5]) || 0;
-        break;
+        // 상품은 학급 공용. 같은 이름이 여러 줄이면(공용으로 바뀌기 전 등록) 재고가 넉넉한 줄을 씀
+        var kStock = Number(itemData[k][4]) || 0;
+        if (itemRowIdx === -1 || (itemStock < qty && kStock >= qty)) {
+          itemRowIdx = k + 1;
+          itemStock  = kStock;
+          curSold    = Number(itemData[k][5]) || 0;
+        }
       }
     }
     if (itemRowIdx !== -1 && itemStock < qty)
@@ -3678,7 +3679,6 @@ function deleteWholesaleSale(classCode, studentNo, saleIndex) {
     for (var k = 1; k < itemData.length; k++) {
       if (cleanText(itemData[k][0]) === cc &&
           cleanText(String(itemData[k][2])) === cleanText(itemName)) {
-        if (sno && cleanText(String(itemData[k][1])) !== sno) continue;
         var curStock = Number(itemData[k][4]) || 0;
         var curSold  = Number(itemData[k][5]) || 0;
         itemSheet.getRange(k + 1, 5).setValue(curStock + quantity);
@@ -6680,14 +6680,14 @@ function updateWholesaleItemInfo(classCode, studentNo, rowNo, name, price, desc,
   try {
     var ss = SpreadsheetApp.getActiveSpreadsheet(), sheet = getOrCreateWholesaleItemsSheet(ss), data = sheet.getDataRange().getValues();
     var cc = cleanText(classCode), sno = cleanText(String(studentNo == null ? '' : studentNo)), r = parseInt(rowNo, 10);
-    if (!(r >= 1 && r < data.length) || cleanText(data[r][0]) !== cc || cleanText(String(data[r][1])) !== sno) return { success: false, msg: '상품을 찾을 수 없어요. 새로고침 후 다시 해 주세요.' };
+    if (!(r >= 1 && r < data.length) || cleanText(data[r][0]) !== cc) return { success: false, msg: '상품을 찾을 수 없어요. 새로고침 후 다시 해 주세요.' };
     var nm = String(name || '').trim(), pr = Number(price), st = Number(stock), d = _wsDesc(desc);
     if (!nm) return { success: false, msg: '상품명을 적어 주세요.' };
     if (nm.length > 30) return { success: false, msg: '상품명은 30글자까지 적을 수 있어요.' };
     if (!isFinite(pr) || pr < 0 || Math.floor(pr) !== pr) return { success: false, msg: '가격은 0 이상의 자연수로 적어 주세요.' };
     if (!isFinite(st) || st < 0 || Math.floor(st) !== st) return { success: false, msg: '재고는 0 이상의 자연수로 적어 주세요.' };
     if (d === null) return { success: false, msg: '상품 내용은 120글자까지 적을 수 있어요.' };
-    for (var i = 1; i < data.length; i++) if (i !== r && cleanText(data[i][0]) === cc && cleanText(String(data[i][1])) === sno && cleanText(data[i][2]) === cleanText(nm))
+    for (var i = 1; i < data.length; i++) if (i !== r && cleanText(data[i][0]) === cc && cleanText(data[i][2]) === cleanText(nm))
       return { success: false, msg: '같은 이름의 상품이 이미 있어요.' };
     sheet.getRange(r + 1, 3).setValue(nm);
     sheet.getRange(r + 1, 4).setValue(pr);

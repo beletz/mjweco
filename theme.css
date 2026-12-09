@@ -1559,3 +1559,6 @@ body:has(#view-master-dashboard.active) ::-webkit-scrollbar-thumb{ border-color:
 .nw-anc span{font-size:12px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .nw-anc-empty{font-size:13px;color:#64748B}
 .np-anchor small b{display:block;font-size:15px;margin-top:2px}
+/* 🔮 나의 주식 → 구매한 주식 정보 */
+.wt-tips-title{margin-top:16px;padding-top:12px;border-top:2px dashed #E2E8F0}
+.wt-tips-title span{font-size:12px;color:#94A3B8;font-weight:400;margin-left:4px}
