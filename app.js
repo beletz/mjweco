@@ -2593,8 +2593,8 @@ function renderCreditMgrGrid(list){
     var pendingDelta  = hasPending ? pending.delta  : 0;
     var pendingStatus = hasPending ? pending.status : '';
 
-    // 등급 색: 1~2 초록 · 3~4 파랑 · 5~6 노랑 · 7~8 주황 · 9~10 빨강 (theme.css .cmgr-g1~5)
-    var band = Math.min(5, Math.max(1, Math.ceil((Number(g.grade)||10)/2)));
+    // 등급마다 다른 색: 1 진초록 → 5 파랑 → 6 노랑 → 10 진빨강 (theme.css .cmgr-g1~10)
+    var band = Math.min(10, Math.max(1, Number(g.grade)||10));
     var score = Math.max(0, Math.min(100, Number(s.credit)||0));
     var up = _creditGradeSettings.filter(function(x){ return Number(x.grade)===Number(g.grade)-1; })[0];
 
@@ -2617,7 +2617,7 @@ function renderCreditMgrGrid(list){
     // 신용등급 · 점수 크게 표시 (등급 띠 + 큰 점수 + 0~100 막대 + 다음 등급까지)
     h += '<div class="cmgr-score cmgr-g'+band+'">';
     h += '  <div class="cmgr-grade"><span class="bob">'+g.emoji+'</span> '+g.grade+'등급</div>';
-    h += '  <div class="cmgr-pt"><b>'+score+'</b><span>점 / 100</span></div>';
+    h += '  <div class="cmgr-pt"><b>'+score+'</b><span>점</span></div>';
     h += '  <div class="cmgr-bar" role="img" aria-label="신용점수 '+score+'점"><i style="width:'+score+'%"></i></div>';
     h += '  <div class="cmgr-next">'+(up ? (up.grade+'등급까지 <b>'+Math.max(0, up.minScore-score)+'점</b>') : '🎉 가장 높은 등급')+'</div>';
     h += '</div>';
