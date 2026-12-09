@@ -1181,8 +1181,24 @@ function renderStudentTiles(){
       '<h3>'+j.name+'</h3><p>'+j.desc+'</p></div>';
   });
   grid.innerHTML=html;
+  refreshMyJob();
   if(typeof refreshDashAvatar==='function') refreshDashAvatar();
   if(typeof refreshNewsBanner==='function') refreshNewsBanner(); // 발효 중인 경제 뉴스 속보 (newsroom.js)
+}
+
+// 로그인할 때 저장한 직업은 새로고침해도 그대로라, 선생님이 나중에 준 역할이 안 열리던 문제
+// → 첫 화면을 그릴 때마다 서버에서 지금 직업을 확인하고 바뀌었으면 다시 그림
+function refreshMyJob(){
+  if(_isTeacher||!_cc||!_sno) return;
+  google.script.run.withSuccessHandler(function(r){
+    if(!r||!r.success||!r.found) return;
+    var j=String(r.job||'');
+    if(j===_myJob) return;
+    _myJob=j;
+    if($('my-job-label')) $('my-job-label').innerText=_myJob||'국민';
+    try{ var s=JSON.parse(sessionStorage.getItem('smtm_session')||'null'); if(s&&s.role==='student'){ s.myJob=j; sessionStorage.setItem('smtm_session',JSON.stringify(s)); } }catch(e){}
+    renderStudentTiles();
+  }).withFailureHandler(function(){}).getTeacherTestStudent(_cc,_sno);
 }
 
 function openStudentPanel(viewId){
