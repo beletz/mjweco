@@ -5194,6 +5194,7 @@ function _newsMakeDraft(classCode, state) {
   var week = _newsWeek();
   if (!state.draft || state.draft.week !== week) state.issue = (state.issue || 0) + 1;
   var d = _newsBuild(classCode, state);
+  d.anchor = state.anchor || null;   // 새 뉴스도 지금 정해 둔 앵커 그대로
   state.draft = d;
   state.snaps = (state.snaps || []).filter(function (s) { return s.week !== week; }).concat([d.snap]).slice(-12);
   _newsSave(classCode, state);
@@ -5230,7 +5231,39 @@ function getNewsroom(classCode) {
   try {
     var state = _newsLoad(classCode);
     if (!state.draft || state.draft.week !== _newsWeek()) _newsMakeDraft(classCode, state);
-    return _newsView(classCode, state);
+    var v = _newsView(classCode, state);
+    v.students = _newsStudents(classCode);
+    return v;
+  } catch (e) { return { success: false, msg: e.message }; }
+}
+// 🎤 뉴스 앵커 후보: 우리 반 학생 번호 · 이름 · 지금 아바타
+function _newsStudents(classCode) {
+  var cc = cleanText(classCode), ss = SpreadsheetApp.getActiveSpreadsheet(), shop = _avatarShopMap(ss, cc), av = {};
+  getOrCreateAvatarsSheet(ss).getDataRange().getValues().forEach(function (r, i) {
+    if (i && cleanText(r[0]) === cc) av[String(r[1])] = _cleanEquipped(_parseJson(r[2], {}), _parseJson(r[3], []), shop);
+  });
+  return getOrCreateStudentsSheet(ss).getDataRange().getValues()
+    .filter(function (r, i) { return i && cleanText(r[0]) === cc; })
+    .map(function (r) { var s = String(r[1]); return { sno: s, name: String(r[2] || ''), eq: av[s] || AVATAR_DEFAULT }; })
+    .sort(function (a, b) { return (Number(a.sno) || 0) - (Number(b.sno) || 0); });
+}
+// 🎤 이번 주 뉴스 앵커 정하기 — 고른 순간의 아바타와 이름을 이번 전망(공표 전·공표한 것)에 넣음. sno를 비우면 기본 앵커
+function setNewsAnchor(classCode, sno) {
+  try {
+    var state = _newsLoad(classCode), list = _newsStudents(classCode), a = null;
+    if (sno !== '' && sno != null) {
+      var s = list.filter(function (x) { return x.sno === String(sno); })[0];
+      if (!s) return { success: false, msg: '그 학생을 찾지 못했어요. 화면을 다시 열어 주세요.' };
+      a = { sno: s.sno, name: s.name, eq: s.eq };
+    }
+    state.anchor = a;
+    var ids = {};
+    [state.draft, state.announced].forEach(function (n) { if (n) ids[n.id] = 1; });
+    [state.draft, state.announced].concat(state.history || []).forEach(function (n) { if (n && ids[n.id]) n.anchor = a; });
+    _newsSave(classCode, state);
+    var v = _newsView(classCode, state, a ? a.name + ' 학생을 이번 주 뉴스 앵커로 정했어요!' : '기본 앵커로 바꿨어요.');
+    v.students = list;
+    return v;
   } catch (e) { return { success: false, msg: e.message }; }
 }
 function generateNews(classCode) {

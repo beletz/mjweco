@@ -4768,21 +4768,23 @@ function loadWsItems(){
 function renderWsItemsList(){
   var c=$('ws-items-list'); if(!c) return;
   if(!_wsItemsData.length){ c.innerHTML='<div class="empty-msg">등록된 상품이 없습니다.</div>'; return; }
-  var h='<div class="stw"><table class="stb"><thead><tr><th>상품명</th><th>가격</th><th>재고</th><th>판매수</th><th>관리</th></tr></thead><tbody>';
+  var h='<div class="ws-edit-tip">✏️ 상품명 · 내용 · 가격 · 재고를 고친 뒤 그 줄의 💾를 누르면 저장돼요. 내용은 판매 목록 PDF에 나와요.</div>';
+  h+='<div class="stw"><table class="stb ws-edit-tb"><thead><tr><th>상품명</th><th>내용</th><th>가격</th><th>재고</th><th>판매수</th><th>관리</th></tr></thead><tbody>';
   _wsItemsData.forEach(function(item,idx){
     if(item.coupon){   // 🎟️ 신용 구제 쿠폰: 선생님이 신용 관리에서 켜고 끔 (재고 무한)
-      h+='<tr class="ws-coupon-row"><td style="font-weight:700;color:#9A3412;">'+esc(item.name)+'<div style="font-size:12px;color:#B45309;font-weight:400;">'+esc(item.note||'')+'</div></td>';
+      h+='<tr class="ws-coupon-row"><td style="font-weight:700;color:#9A3412;">'+esc(item.name)+'</td><td style="font-size:12px;color:#B45309;">'+esc(item.note||'')+'</td>';
       h+='<td style="color:#7C3AED;font-weight:700;">'+Number(item.price).toLocaleString()+' 머니</td><td><b>♾️ 무한</b></td>';
       h+='<td style="color:var(--green);font-weight:600;">'+item.sold+'개</td><td style="font-size:12px;color:var(--gray);">선생님이 신용 관리에서<br>켜고 꺼요</td></tr>';
       return;
     }
     h+='<tr>';
-    h+='<td style="font-weight:700;color:#1E293B;">'+esc(item.name)+'</td>';
-    h+='<td style="color:#7C3AED;font-weight:700;">'+Number(item.price).toLocaleString()+' 머니'+(item.price!==item.basePrice?' <span class="nw-mark">📰 정가 '+item.basePrice.toLocaleString()+'</span>':'')+'</td>';
-    h+='<td><input type="number" id="ws-stock-edit-'+idx+'" value="'+item.stock+'" min="0" style="width:70px;padding:5px 8px;border:1.5px solid var(--border);border-radius:8px;font-size:13px;text-align:center;"></td>';
+    h+='<td><input class="ws-in" id="ws-name-edit-'+idx+'" maxlength="30" value="'+esc(item.name)+'"></td>';
+    h+='<td><textarea class="ws-in ws-desc" id="ws-desc-edit-'+idx+'" rows="2" maxlength="120" placeholder="예: 바삭하고 달콤한 초코 과자">'+esc(item.desc||'')+'</textarea></td>';
+    h+='<td><input class="ws-in ws-num" type="number" min="0" id="ws-price-edit-'+idx+'" value="'+item.basePrice+'">'+(item.price!==item.basePrice?'<div class="nw-mark">📰 지금 '+item.price.toLocaleString()+'</div>':'')+'</td>';
+    h+='<td><input class="ws-in ws-num" type="number" id="ws-stock-edit-'+idx+'" value="'+item.stock+'" min="0"></td>';
     h+='<td style="color:var(--green);font-weight:600;">'+item.sold+'개</td>';
     h+='<td style="display:flex;gap:4px;">';
-    h+='<button class="btn btn-sm" style="background:#EFF6FF;color:var(--blue);box-shadow:none;border:1px solid #BFDBFE;" onclick="doUpdateWsStock('+idx+')" title="재고 저장"><i class="fa-solid fa-floppy-disk"></i></button>';
+    h+='<button class="btn btn-sm" style="background:#EFF6FF;color:var(--blue);box-shadow:none;border:1px solid #BFDBFE;" onclick="doUpdateWsStock('+idx+')" title="저장"><i class="fa-solid fa-floppy-disk"></i></button>';
     h+='<button class="btn btn-sm btn-red" onclick="doDeleteWsItem('+idx+')" title="삭제"><i class="fa-solid fa-trash"></i></button>';
     h+='</td></tr>';
   });
@@ -4794,26 +4796,30 @@ function doAddWsItem(){
   var name  = ($('ws-reg-name') ||{}).value||'';
   var price = ($('ws-reg-price')||{}).value||'';
   var stock = ($('ws-reg-stock')||{}).value||'0';
+  var desc  = ($('ws-reg-desc') ||{}).value||'';
   var targetCC=_cc||_adminCC, targetSno=_sno||_testStudentNo||'';
   if(!name.trim()||!price) return alert('상품명과 가격을 입력해 주세요.');
   showLoading();
   google.script.run
     .withSuccessHandler(function(r){
       hideLoading(); showToast(r.success?'✅ '+r.msg:'⚠️ '+r.msg);
-      if(r.success){ $('ws-reg-name').value=''; $('ws-reg-price').value=''; $('ws-reg-stock').value='0'; loadWsItems(); }
+      if(r.success){ $('ws-reg-name').value=''; $('ws-reg-price').value=''; $('ws-reg-stock').value='0'; if($('ws-reg-desc')) $('ws-reg-desc').value=''; loadWsItems(); }
     })
     .withFailureHandler(function(err){ hideLoading(); alert('오류: '+err.message); })
-    .addWholesaleItemBackend(targetCC, targetSno, name.trim(), price, stock);
+    .addWholesaleItemBackend(targetCC, targetSno, name.trim(), price, stock, desc);
 }
 
 function doUpdateWsStock(idx){
   var item=_wsItemsData[idx]; if(!item) return;
   var el=$('ws-stock-edit-'+idx); if(!el) return;
+  var v=function(id){ return ($(id+idx)||{}).value; };
   var targetCC=_cc||_adminCC, targetSno=_sno||_testStudentNo||'';
+  if(!String(v('ws-name-edit-')||'').trim()) return alert('상품명을 적어 주세요.');
   showLoading();
   google.script.run
-    .withSuccessHandler(function(r){ hideLoading(); showToast(r.success?'✅ 재고 업데이트 완료':'⚠️ '+r.msg); if(r.success) loadWsItems(); })
-    .updateWholesaleItemStock(targetCC, targetSno, item.rowNo, el.value);
+    .withSuccessHandler(function(r){ hideLoading(); if(!r.success) return alert(r.msg); showToast('✅ '+r.msg); loadWsItems(); })
+    .withFailureHandler(function(err){ hideLoading(); alert('오류: '+err.message); })
+    .updateWholesaleItemInfo(targetCC, targetSno, item.rowNo, v('ws-name-edit-'), v('ws-price-edit-'), v('ws-desc-edit-'), el.value);
 }
 
 async function doDeleteWsItem(idx){
@@ -6153,4 +6159,64 @@ async function msConfirm() {
     setTimeout(function () { if ($('ms-month')) { $('ms-month').value = ym; msMonthChanged(); msPreview(); } }, 900);
     if (typeof loadList === 'function') loadList();
   }).withFailureHandler(function (e) { hideLoading(); alert('오류: ' + e.message); }).confirmMonthSettle(_adminCC, p.ym, p.sig, _isTeacher === true);
+}
+
+// ============================================================
+// 🖨️ 도매상 상품 목록 PDF 저장 · 인쇄 (도매상인 → 상품 관리 → 상품 목록의 'PDF · 인쇄')
+//  서버에서 지금 목록을 다시 받아 학급 게시용 A4로. 40개까지는 한 장에 맞추고, 넘으면 여러 장
+// ============================================================
+function printWsItems(){
+  if(document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  var targetCC=_cc||_adminCC, targetSno=_sno||_testStudentNo||'';
+  if(typeof showLoading==='function') showLoading();
+  google.script.run.withSuccessHandler(async function(r){
+    if(typeof hideLoading==='function') hideLoading();
+    if(!r||!r.success) return alert((r&&r.msg)||'상품 목록을 불러오지 못했어요.');
+    _wsItemsData=r.list; renderWsItemsList();
+    if(!r.list.length) return alert('등록된 상품이 없어요. 먼저 상품을 등록해 주세요.');
+    var site=((document.querySelector('[data-site-name]')||{}).textContent||'쇼미더머니 나라').trim();
+    var title=await uiPrompt('🖨️ 판매 목록 제목을 적어 주세요.\n(다음 창에서 📄 PDF 파일로 저장 또는 🖨️ 인쇄를 골라요)', site+' 판매 목록');
+    if(title===null||title===undefined) return;
+    title=String(title).trim()||site+' 판매 목록';
+    printDoc(buildWsItemsPrintHtml(r.list, title), r.list.length<=45, title);
+  }).withFailureHandler(function(e){ if(typeof hideLoading==='function') hideLoading(); alert('오류: '+e.message); })
+    .getWholesaleItems(targetCC, targetSno);
+}
+// 🛒 판매 목록: 목록(상품명) · 내용 · 가격 — 재고는 넣지 않음. 가격은 정가(원가), 뉴스로 바뀐 값은 작게
+function buildWsItemsPrintHtml(list, title){
+  var cur=esc(window.CURRENCY_NAME||'머니'), n=list.length, now=new Date();
+  var w=function(x){ return Number(x||0).toLocaleString('ko-KR'); };
+  var fs=n<=12?19:n<=20?17:n<=28?15:n<=36?14:13;
+  var h='<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>'+esc(title)+'</title>'+
+    '<link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet">'+
+    '<style id="pg">@page{size:A4 portrait;margin:12mm}</style><style>'+
+    '*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}'+
+    'body{margin:0;font-family:"Pretendard","Apple SD Gothic Neo","Malgun Gothic",sans-serif;color:#1E293B}'+
+    ':root{--fs:'+fs+'px;--pd:6px 10px}'+
+    '.hd{text-align:center;background:#FEF3C7;border:2.5px solid #F59E0B;border-radius:18px 18px 0 0;padding:10px 12px 8px;border-bottom:0}'+
+    '.hd h1{font-family:Jua,sans-serif;font-weight:400;font-size:calc(var(--fs) * 1.75);margin:0;color:#1E293B;letter-spacing:1px}'+
+    '.hd h1 .c{color:#F97316}.hd .sub{font-size:calc(var(--fs) * .62);color:#92400E;margin-top:2px}'+
+    'table{width:100%;border-collapse:separate;border-spacing:0;font-size:var(--fs);border:2.5px solid #F59E0B;border-radius:0 0 18px 18px;overflow:hidden}'+
+    'th{background:#F59E0B;color:#fff;font-family:Jua,sans-serif;font-weight:400;font-size:1.08em;padding:var(--pd);letter-spacing:1px}'+
+    'th .c{color:#FFF7ED}td{padding:var(--pd);border-top:1px solid #FDE68A;vertical-align:middle}'+
+    'td+td,th+th{border-left:1px solid #FDE68A}th+th{border-left-color:#FBBF24}'+
+    'tbody tr:nth-child(even) td{background:#FFFBEB}'+
+    'td.nm{font-family:Jua,sans-serif;font-size:1.05em;text-align:center;color:#7C2D12;width:23%;word-break:keep-all}'+
+    'td.ds{color:#334155;font-size:.86em;line-height:1.45;word-break:keep-all}td.ds div{padding-left:.9em;text-indent:-.9em}'+
+    'td.pr{text-align:center;width:19%;white-space:nowrap;font-family:Jua,sans-serif;font-size:1.08em;color:#1E293B}td.pr .c{color:#F97316;font-size:.85em;margin-left:2px}'+
+    'td.pr small{display:block;font-family:"Pretendard",sans-serif;font-size:.6em;color:#94A3B8}'+
+    'tr.cp td{background:#FFF7ED !important}tr.cp td.nm{color:#C2410C}'+
+    '.ft{margin-top:6px;font-size:calc(var(--fs) * .6);color:#94A3B8;text-align:right}tr{page-break-inside:avoid}thead{display:table-header-group}</style></head><body>';
+  var t=esc(title).replace(cur,'<span class="c">'+cur+'</span>');
+  h+='<div class="hd"><h1>🛒 '+t+'</h1><div class="sub">'+now.getFullYear()+'년 '+(now.getMonth()+1)+'월 '+now.getDate()+'일 · 상품 '+n+'개</div></div>';
+  h+='<table><thead><tr><th>목록</th><th>내용</th><th>가격(<span class="c">'+cur+'</span>)</th></tr></thead><tbody>';
+  list.forEach(function(x){
+    var d=String(x.coupon?(x.note||''):(x.desc||'')).split('\n').filter(function(l){ return l.trim(); });
+    var price=x.coupon?x.price:x.basePrice;
+    h+='<tr'+(x.coupon?' class="cp"':'')+'><td class="nm">'+esc(x.name)+'</td>'+
+      '<td class="ds">'+(d.length?d.map(function(l){ l=l.trim(); return '<div>'+(/^[-·•]/.test(l)?'':'- ')+esc(l)+'</div>'; }).join(''):'')+'</td>'+
+      '<td class="pr">'+w(price)+'<span class="c">'+cur+'</span>'+(!x.coupon&&x.price!==x.basePrice?'<small>📰 지금 '+w(x.price)+'</small>':'')+'</td></tr>';
+  });
+  h+='</tbody></table><div class="ft">물건은 도매상인에게 사요 · '+now.getFullYear()+'.'+(now.getMonth()+1)+'.'+now.getDate()+' 기준</div>';
+  return h+'</body></html>';
 }

@@ -1544,3 +1544,18 @@ body:has(#view-master-dashboard.active) ::-webkit-scrollbar-thumb{ border-color:
 /* 📅 뉴스룸 적용 기간 (시작 ~ 끝) */
 .nw-tilde{font-weight:700;color:#64748B;margin:0 2px}
 .nw-days{font-size:12px;color:#059669;font-weight:700;margin-left:4px;white-space:nowrap}
+/* 🎤 뉴스룸 이번 주 뉴스 앵커 고르기 */
+.nw-anchor{border:1.5px solid var(--line);border-radius:14px;padding:13px 15px;margin-bottom:14px;background:#FFFBEB}
+.nw-anchor-now{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+.nw-anchor-now svg{border-radius:50%;border:3px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.08);flex:none}
+.nw-anchor-now b{display:block;font-size:16px;color:var(--dark)}
+.nw-anchor-now span{display:block;font-size:15px;color:#D97706;font-weight:700}
+.nw-anchor-now small{display:block;font-size:12px;color:#64748B}
+.nw-anchor-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));gap:8px;max-height:260px;overflow:auto}
+.nw-anc{display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 4px;border:2px solid transparent;border-radius:12px;background:#fff;cursor:pointer;font:inherit;transition:transform .15s,border-color .15s}
+.nw-anc:hover{transform:translateY(-2px);border-color:#FCD34D}
+.nw-anc.on{border-color:#F59E0B;background:#FEF3C7}
+.nw-anc svg{border-radius:50%}
+.nw-anc span{font-size:12px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nw-anc-empty{font-size:13px;color:#64748B}
+.np-anchor small b{display:block;font-size:15px;margin-top:2px}

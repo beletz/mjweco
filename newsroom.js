@@ -35,6 +35,7 @@
         if (busy) return alert((r && r.msg) || '하지 못했어요.');
         $('nw-draft').innerHTML = '<div class="empty-msg">불러오지 못했어요: ' + E(r && r.msg) + '</div>'; return;
       }
+      if (!r.students && room) r.students = room.students;
       room = r; render();
       if (busy && typeof showToast === 'function') showToast('✅ ' + r.msg);
     }).withFailureHandler(function (err) {
@@ -42,6 +43,23 @@
       if (busy) alert('오류: ' + err.message);
       else $('nw-draft').innerHTML = '<div class="empty-msg">오류: ' + E(err.message) + '</div>';
     })[fn].apply(null, args);
+  }
+
+  // 🎤 뉴스 앵커: 학생을 누르면 그 학생의 지금 아바타와 이름이 포스터에 들어감 ('' = 기본 앵커)
+  window.newsAnchor = function (sno) { ask('setNewsAnchor', [cc(), sno], true); };
+  var ANCHOR_DEFAULT = { bg: 'bg_cream', hair: 'hr_bob', top: 'tp_suit', face: 'face_round' };
+  function anchorSvg(a, size) { return window.AvatarKit ? AvatarKit.svg((a && a.eq) || ANCHOR_DEFAULT, size) : ''; }
+  function anchorPicker(d) {
+    var cur = d.anchor, list = room.students || [];
+    return '<div class="nw-anchor"><div class="nw-anchor-now">' + anchorSvg(cur, 72) +
+      '<div><b>🎤 이번 주 뉴스 앵커</b><span>' + (cur ? E(cur.name) + ' (' + E(cur.sno) + '번)' : '기본 앵커') + '</span>' +
+      '<small>학생을 누르면 그 학생의 지금 아바타와 이름이 포스터에 들어가요.</small></div></div>' +
+      '<div class="nw-anchor-list">' +
+      '<button type="button" class="nw-anc' + (cur ? '' : ' on') + '" onclick="newsAnchor(\'\')">' + anchorSvg(null, 44) + '<span>기본</span></button>' +
+      (list.length ? list.map(function (s) {
+        return '<button type="button" class="nw-anc' + (cur && cur.sno === s.sno ? ' on' : '') + '" onclick="newsAnchor(\'' + E(s.sno) + '\')" title="' + E(s.sno + '번 ' + s.name) + '">' +
+          anchorSvg(s, 44) + '<span>' + E(s.name) + '</span></button>';
+      }).join('') : '<span class="nw-anc-empty">아직 등록된 학생이 없어요.</span>') + '</div></div>';
   }
 
   window.newsGenerate = async function () {
@@ -124,6 +142,7 @@
     h += '<div class="nw-arts">' + d.articles.map(function (x) { return '<div class="nw-art"><b>' + x.icon + ' ' + E(x.title) + '</b><p>' + E(x.text) + '</p></div>'; }).join('') + '</div>';
     h += '<div class="nw-world"><b>🌏 실제 사회에서는</b><p>' + E(d.world) + ' ' + E(d.season) + '</p></div>';
     h += '<div class="nw-tips"><b>💡 다음 주 생활 팁</b><ul>' + d.tips.map(function (t) { return '<li>' + E(t) + '</li>'; }).join('') + '</ul></div>';
+    h += anchorPicker(d);
     if (!done) {
       var tomorrow = ymd(Date.now() + 86400000);
       h += '<div class="nw-btns"><button class="btn btn-sm btn-outline" onclick="newsPoster(\'draft\')"><i class="fa-solid fa-print"></i> 포스터 미리 보기</button>' +
@@ -145,7 +164,7 @@
   // ---------- 인쇄용 뉴스 잡지 포스터 (A4 세로 1장) ----------
   function posterHTML(n, className) {
     var f = n.effects;
-    var anchor = window.AvatarKit ? AvatarKit.svg({ bg: 'bg_cream', hair: 'hr_bob', top: 'tp_suit', face: 'face_round' }, 150) : '';
+    var anchor = anchorSvg(n.anchor, 150);
     var max = 0.1;
     [1, 2, 3, 4].forEach(function (w) { var b = n.baseRates['r' + w]; max = Math.max(max, b, rateAfter(b, f.rate)); });
     var bars = [1, 2, 3, 4].map(function (w) {
@@ -158,7 +177,7 @@
       '<div class="np-top"><span>제 ' + n.issue + ' 호</span><span>' + E(document.title) + '</span><span>📅 ' + span(n) + '</span></div>' +
       '<div class="np-mast">' + E(className || '우리 반') + ' <em>경제신문</em></div>' +
       '<div class="np-hero"><div class="np-hero-l"><span class="np-tag">' + n.emoji + ' ' + E(n.tag) + '</span><h1>' + E(n.title) + '</h1><p>' + E(n.lead) + '</p></div>' +
-      '<div class="np-anchor">' + anchor + '<small>이번 주 뉴스 앵커</small></div></div>' +
+      '<div class="np-anchor">' + anchor + '<small>이번 주 뉴스 앵커' + (n.anchor ? '<b>' + E(n.anchor.name) + '</b>' : '') + '</small></div></div>' +
       '<div class="np-when">📅 ' + E(n.forecast) + '</div>' +
       '<div class="np-row"><div class="np-box np-rate"><h2>🏦 예금 이자율 <em class="' + dir(f.rate) + '">' + chg(f.rate) + '</em></h2><div class="np-bars">' + bars + '</div>' +
       '<div class="np-key"><i class="b"></i> 지금 <i class="a"></i> ' + span(n) + '</div><p>' + E(n.why.rate) + '</p></div>' +
