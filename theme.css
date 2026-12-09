@@ -1562,3 +1562,11 @@ body:has(#view-master-dashboard.active) ::-webkit-scrollbar-thumb{ border-color:
 /* 🔮 나의 주식 → 구매한 주식 정보 */
 .wt-tips-title{margin-top:16px;padding-top:12px;border-top:2px dashed #E2E8F0}
 .wt-tips-title span{font-size:12px;color:#94A3B8;font-weight:400;margin-left:4px}
+/* 🧾 증권회사 창구: 정보 구매 내역 (내용 없이) */
+.stk-tip-note{font-size:12px;color:#94A3B8;font-weight:400;margin-left:6px}
+.stk-sale-list{display:flex;flex-direction:column;gap:6px}
+.stk-sale{display:flex;align-items:center;gap:12px;padding:9px 14px;border:2px solid #E2E8F0;border-radius:12px;background:#fff;font-size:15px}
+.stk-sale b{min-width:110px}
+.stk-sale span{flex:1}
+.stk-sale small{color:#94A3B8;font-size:12px}
+.stk-sale.me{border-color:#C4B5FD;background:#F5F3FF}

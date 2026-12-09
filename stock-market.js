@@ -335,15 +335,18 @@
     var sel = $('stk-tip-stock');
     if (sel) { var keep = sel.value; sel.innerHTML = market.stocks.map(function (s) { return '<option value="' + s.id + '">' + s.emoji + ' ' + esc(s.name) + '</option>'; }).join(''); if (keep) sel.value = keep; }
     var who = ($('stk-customer') || {}).value || '';
+    // 창구에는 정보 내용(호재·악재)을 보여 주지 않고 구매자·종목·시각만
     google.script.run.withSuccessHandler(function (r) {
       if (!r || !r.success) return;
       tipInfo = r;
       if ($('stk-tip-price-lb')) $('stk-tip-price-lb').textContent = '정보 1개 ' + won(r.price);
       if ($('stk-tip-price') && document.activeElement !== $('stk-tip-price')) $('stk-tip-price').value = r.price;
-      if (!who) { list.innerHTML = '<div class="empty-msg" style="padding:12px;">고객을 고르면 이번에 산 정보가 보여요.</div>'; return; }
-      list.innerHTML = r.bought.length ? '<div class="stk-tip-title">📂 이번 차례에 산 정보 (다음 변동 전까지)</div>' + r.bought.map(tipCard).join('')
-        : '<div class="empty-msg" style="padding:12px;">이번 차례에 산 정보가 없어요.</div>';
-    }).getStockTips(cc(), who);
+      list.innerHTML = r.sales.length ? '<div class="stk-tip-title">🧾 이번 차례 정보 구매 내역 <span class="stk-tip-note">정보 내용은 산 학생만 볼 수 있어요</span></div>' +
+        '<div class="stk-sale-list">' + r.sales.map(function (x) {
+          return '<div class="stk-sale' + (x.sno === who ? ' me' : '') + '"><b>' + esc(x.sno) + '번 ' + esc(x.name) + '</b><span>' + x.emoji + ' ' + esc(x.stockName) + '</span><small>' + esc(x.when) + '</small></div>';
+        }).join('') + '</div>'
+        : '<div class="empty-msg" style="padding:12px;">이번 차례에 정보를 산 학생이 없어요.</div>';
+    }).getStockTips(cc(), '', true);
   }
   function tipCard(x) {
     var cls = x.up === true ? 'up' : x.up === false ? 'down' : 'flat';
@@ -359,7 +362,7 @@
     var s = null; market.stocks.forEach(function (x) { if (x.id === id) s = x; });
     if (!s) return alert('종목을 골라 주세요.');
     var price = tipInfo ? tipInfo.price : 0, label = ($('stk-customer').selectedOptions[0] || {}).textContent || who + '번';
-    if (!await uiConfirm('🔮 [다음 정보 사기]\n\n고객: ' + label.split('·')[0].trim() + '\n종목: ' + s.emoji + ' ' + s.name + '\n정보 값: ' + won(price) + '\n\n다음 변동에서 오를지(호재) 내릴지(악재) 알려 주는 정보예요.\n이미 산 정보면 돈을 다시 내지 않고 다시 보여 줘요.')) return;
+    if (!await uiConfirm('🔮 [다음 정보 사기]\n\n고객: ' + label.split('·')[0].trim() + '\n종목: ' + s.emoji + ' ' + s.name + '\n정보 값: ' + won(price) + '\n\n다음 변동에서 오를지(호재) 내릴지(악재) 알려 주는 정보예요.\n정보 내용은 학생의 나의 주식에서만 보여요. (이미 산 정보면 돈을 다시 내지 않아요)')) return;
     if (typeof showLoading === 'function') showLoading();
     var operator = (typeof _sno !== 'undefined' && _sno) || '교사';
     google.script.run.withSuccessHandler(function (r) {

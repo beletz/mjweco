@@ -6380,10 +6380,19 @@ function setTaxUsage(classCode, items, byTeacher) {
 //  - 정보 값은 선생님이 정함(기본 50). 판매 금액은 국고 수입 '[증권 정보] 정보 판매 수익'(학생 이름 없이)
 //  - 공개 화면(getStockMarket)에는 다음 변동을 절대 넣지 않음
 // ==========================================
-function getStockTips(classCode, studentNo) {
+// forDesk=true: 증권회사 창구용 — 정보 내용(호재·악재·문장) 없이 이번 차례 구매자·종목·시각만 (학급 전체)
+function getStockTips(classCode, studentNo, forDesk) {
   try {
     var cc = cleanText(classCode), sno = cleanText(String(studentNo == null ? '' : studentNo)), state = _stockLoad(cc), round = state.round || 0, byId = {};
     state.stocks.forEach(function (s) { byId[s.id] = s; });
+    if (forDesk === true) {
+      var names = {};
+      getOrCreateStudentsSheet(SpreadsheetApp.getActiveSpreadsheet()).getDataRange().getValues().forEach(function (r, i) { if (i && cleanText(r[0]) === cc) names[cleanText(String(r[1]))] = String(r[2] || ''); });
+      var sales = (state.tips || []).filter(function (x) { return x.round === round; }).map(function (x) {
+        var s = byId[x.stockId] || {}; return { sno: x.sno, name: names[x.sno] || '', emoji: s.emoji || '📈', stockName: s.name || '', at: x.at, when: _stockWhenLabel(x.at) };
+      }).sort(function (a, b) { return b.at - a.at; });
+      return { success: true, price: state.tipPrice == null ? STOCK_TIP_PRICE_DEFAULT : state.tipPrice, round: round, sales: sales, bought: [] };
+    }
     var bought = (state.tips || []).filter(function (x) { return x.sno === sno && x.round === round; }).map(function (x) {
       var s = byId[x.stockId] || {}; return { stockId: x.stockId, emoji: s.emoji || '📈', name: s.name || '', up: x.up, text: x.text, when: _stockWhenLabel(x.at) };
     });
@@ -6403,7 +6412,8 @@ function buyStockTip(classCode, operatorNo, customerNo, stockId) {
     if (!s) return { success: false, msg: '종목을 찾을 수 없어요.' };
     state.tips = state.tips || [];
     var had = state.tips.filter(function (x) { return x.sno === sno && x.round === round && x.stockId === s.id; })[0];
-    if (had) return { success: true, already: true, up: had.up, text: had.text, msg: '이미 산 정보예요 (다시 보기): ' + s.emoji + ' ' + had.text };
+    // 창구(증권회사 직원)에게는 정보 내용을 보여 주지 않음 → 학생은 나의 주식에서 확인
+    if (had) return { success: true, already: true, msg: '이미 산 정보예요. 돈은 다시 내지 않아요.\n학생의 나의 주식 → 구매한 주식 정보에서 볼 수 있어요.' };
     var price = state.tipPrice == null ? STOCK_TIP_PRICE_DEFAULT : Number(state.tipPrice) || 0;
     var stuSheet = getOrCreateStudentsSheet(ss), sd = stuSheet.getDataRange().getValues(), row = -1, card = 0, name = '';
     for (var i = 1; i < sd.length; i++) if (cleanText(sd[i][0]) === cc && cleanText(String(sd[i][1])) === sno) { row = i + 1; card = Number(sd[i][4]) || 0; name = String(sd[i][2] || ''); break; }
@@ -6420,8 +6430,8 @@ function buyStockTip(classCode, operatorNo, customerNo, stockId) {
     _stockSave(cc, state);
     try { CacheService.getScriptCache().removeAll(['students_' + cc]); } catch (ce) {}
     SpreadsheetApp.flush();
-    return { success: true, up: tip.up, text: tip.text, newCard: newCard,
-      msg: (name || sno + '번') + ' 고객이 ' + s.emoji + ' ' + s.name + ' 정보를 샀어요 (' + price.toLocaleString() + ' 머니).\n' + (tip.up === true ? '📈 호재: ' : tip.up === false ? '📉 악재: ' : '➖ ') + tip.text };
+    return { success: true, newCard: newCard,
+      msg: (name || sno + '번') + ' 고객이 ' + s.emoji + ' ' + s.name + ' 정보를 샀어요 (' + price.toLocaleString() + ' 머니).\n정보 내용은 학생의 나의 주식 → 구매한 주식 정보에서 볼 수 있어요.' };
   } catch (e) {
     if (e.message.match(/lock/i)) return { success: false, msg: '🚦 서버가 혼잡합니다. 잠시 후 다시 시도해주세요.' };
     return { success: false, msg: e.message };
