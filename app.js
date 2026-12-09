@@ -2593,8 +2593,10 @@ function renderCreditMgrGrid(list){
     var pendingDelta  = hasPending ? pending.delta  : 0;
     var pendingStatus = hasPending ? pending.status : '';
 
-    var gradeColor = s.credit>=80?'#10B981':s.credit>=60?'#3B82F6':s.credit>=40?'#F59E0B':'#EF4444';
-    var gradeBg    = s.credit>=80?'#ECFDF5':s.credit>=60?'#EFF6FF':s.credit>=40?'#FFFBEB':'#FFF5F5';
+    // 등급 색: 1~2 초록 · 3~4 파랑 · 5~6 노랑 · 7~8 주황 · 9~10 빨강 (theme.css .cmgr-g1~5)
+    var band = Math.min(5, Math.max(1, Math.ceil((Number(g.grade)||10)/2)));
+    var score = Math.max(0, Math.min(100, Number(s.credit)||0));
+    var up = _creditGradeSettings.filter(function(x){ return Number(x.grade)===Number(g.grade)-1; })[0];
 
     var rejected = pendingStatus==='반려';
     h += '<div class="cmgr-card'+(hasPending?(rejected?' cmgr-rej':' cmgr-wait'):'')+'" style="background:white;border:1.5px solid #E2E8F0;border-radius:18px;padding:20px;box-shadow:0 3px 12px rgba(0,0,0,0.05);position:relative;font-family:Pretendard,sans-serif;">';
@@ -2612,10 +2614,12 @@ function renderCreditMgrGrid(list){
     h += '  <div style="font-size:12px;color:#94A3B8;">'+sno+'번 &nbsp;·&nbsp; '+esc(s.job||'국민')+'</div>';
     h += '</div>';
 
-    // 신용등급 크게 표시
-    h += '<div style="background:'+gradeBg+';border-radius:14px;padding:16px;text-align:center;margin-bottom:14px;">';
-    h += '  <div style="font-family:Jua,sans-serif;font-size:34px;color:'+gradeColor+';line-height:1;"><span class="bob">'+g.emoji+'</span> '+g.grade+'등급</div>';
-    h += '  <div style="font-size:18px;font-weight:700;color:'+gradeColor+';margin-top:4px;">'+(s.credit||0)+'점</div>';
+    // 신용등급 · 점수 크게 표시 (등급 띠 + 큰 점수 + 0~100 막대 + 다음 등급까지)
+    h += '<div class="cmgr-score cmgr-g'+band+'">';
+    h += '  <div class="cmgr-grade"><span class="bob">'+g.emoji+'</span> '+g.grade+'등급</div>';
+    h += '  <div class="cmgr-pt"><b>'+score+'</b><span>점 / 100</span></div>';
+    h += '  <div class="cmgr-bar" role="img" aria-label="신용점수 '+score+'점"><i style="width:'+score+'%"></i></div>';
+    h += '  <div class="cmgr-next">'+(up ? (up.grade+'등급까지 <b>'+Math.max(0, up.minScore-score)+'점</b>') : '🎉 가장 높은 등급')+'</div>';
     h += '</div>';
 
     // 빠른 버튼 4개

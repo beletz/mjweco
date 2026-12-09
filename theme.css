@@ -1570,3 +1570,18 @@ body:has(#view-master-dashboard.active) ::-webkit-scrollbar-thumb{ border-color:
 .stk-sale span{flex:1}
 .stk-sale small{color:#94A3B8;font-size:12px}
 .stk-sale.me{border-color:#C4B5FD;background:#F5F3FF}
+/* 🏅 신용등급관리위원회: 등급·점수 잘 보이게 */
+.cmgr-score{--c:#DC2626;--bg:#FEF2F2;background:var(--bg);border:2px solid color-mix(in srgb,var(--c) 25%,transparent);border-radius:16px;padding:14px 14px 12px;text-align:center;margin-bottom:14px}
+.cmgr-g1{--c:#059669;--bg:#ECFDF5}
+.cmgr-g2{--c:#2563EB;--bg:#EFF6FF}
+.cmgr-g3{--c:#B45309;--bg:#FFFBEB}
+.cmgr-g4{--c:#EA580C;--bg:#FFF7ED}
+.cmgr-g5{--c:#DC2626;--bg:#FEF2F2}
+.cmgr-grade{display:inline-flex;align-items:center;gap:6px;background:var(--c);color:#fff;font-family:Jua,sans-serif;font-size:22px;line-height:1;padding:8px 16px;border-radius:999px;box-shadow:0 3px 8px color-mix(in srgb,var(--c) 30%,transparent)}
+.cmgr-pt{margin-top:10px;line-height:1}
+.cmgr-pt b{font-family:Jua,sans-serif;font-size:46px;color:#1E293B;font-weight:400}
+.cmgr-pt span{font-size:15px;color:#64748B;font-weight:700;margin-left:3px}
+.cmgr-bar{height:10px;background:#fff;border-radius:999px;margin:10px 4px 8px;overflow:hidden;box-shadow:inset 0 0 0 1px #E2E8F0}
+.cmgr-bar i{display:block;height:100%;background:var(--c);border-radius:999px;transition:width .5s}
+.cmgr-next{font-size:13px;color:#475569}
+.cmgr-next b{color:var(--c)}
