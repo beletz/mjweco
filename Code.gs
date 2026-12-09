@@ -2338,6 +2338,7 @@ function getTeacherTestStudent(classCode, studentNo) {
           card:      Number(data[i][4])||0,
           bank:      Number(data[i][5])||0,
           credit:    Number(data[i][6])||0,
+          stock:     _stockValueMap(cc)[sno] || 0,
           code:      data[i][7]||''
         };
       }

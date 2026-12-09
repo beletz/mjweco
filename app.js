@@ -1186,18 +1186,20 @@ function renderStudentTiles(){
   if(typeof refreshNewsBanner==='function') refreshNewsBanner(); // 발효 중인 경제 뉴스 속보 (newsroom.js)
 }
 
-// 로그인할 때 저장한 직업은 새로고침해도 그대로라, 선생님이 나중에 준 역할이 안 열리던 문제
-// → 첫 화면을 그릴 때마다 서버에서 지금 직업을 확인하고 바뀌었으면 다시 그림
+// 로그인할 때 저장한 직업·카드·신용은 새로고침해도 그대로라, 승인된 점수나 나중에 준 역할이 안 보이던 문제
+// → 첫 화면·용돈기입장을 열 때마다 서버에서 지금 값을 받아 다시 그림 (직업이 바뀌었을 때만 칸을 다시 그림)
 function refreshMyJob(){
   if(_isTeacher||!_cc||!_sno) return;
   google.script.run.withSuccessHandler(function(r){
     if(!r||!r.success||!r.found) return;
-    var j=String(r.job||'');
-    if(j===_myJob) return;
+    initStudentWallet(r);
+    var j=String(r.job||''), changed=(j!==_myJob);
     _myJob=j;
-    if($('my-job-label')) $('my-job-label').innerText=_myJob||'국민';
-    try{ var s=JSON.parse(sessionStorage.getItem('smtm_session')||'null'); if(s&&s.role==='student'){ s.myJob=j; sessionStorage.setItem('smtm_session',JSON.stringify(s)); } }catch(e){}
-    renderStudentTiles();
+    try{ var s=JSON.parse(sessionStorage.getItem('smtm_session')||'null'); if(s&&s.role==='student'){ s.myJob=j; s.studentData={studentNo:r.studentNo,name:r.name,job:j,card:r.card,bank:r.bank,credit:r.credit,stock:r.stock}; sessionStorage.setItem('smtm_session',JSON.stringify(s)); } }catch(e){}
+    if(changed){
+      if($('my-job-label')) $('my-job-label').innerText=_myJob||'국민';
+      renderStudentTiles();
+    }
   }).withFailureHandler(function(){}).getTeacherTestStudent(_cc,_sno);
 }
 
@@ -1258,6 +1260,7 @@ function initWalletPanel(){
     pick.style.display = 'none';
     incBtn.innerHTML = '수입 (교사만 가능)';
     setWalletMode('exp');
+    refreshMyJob();   // 내 카드·신용을 지금 값으로
   }
 }
 
@@ -1273,7 +1276,7 @@ function fillWalletStudentSelect(){
     if(keep && list.some(function(s){ return String(s.studentNo)===keep; })){ sel.value = keep; walletTeacherPick(); }
     else walletTeacherPick();
   };
-  if(_stuList && _stuList.length) return render(_stuList);
+  if(_stuList && _stuList.length) render(_stuList);   // 먼저 빠르게, 아래에서 새 명단으로 다시
   var cc = _cc || _adminCC;
   if(!cc) return;
   google.script.run.withSuccessHandler(function(r){
@@ -2548,15 +2551,12 @@ function loadCreditMgrList(){
   google.script.run
     .withSuccessHandler(function(mapResult){
       if(mapResult.success) _creditPendingMap = mapResult.map || {};
-      if(_stuList.length > 0){
-        renderCreditMgrGrid(_stuList);
-      } else {
-        google.script.run
-          .withSuccessHandler(function(r){
-            if(r.success){ _stuList = r.list; renderCreditMgrGrid(r.list); }
-          })
-          .getStudentList(targetCC);
-      }
+      // 승인된 점수가 바로 보이게 늘 서버에서 새 명단을 받음
+      google.script.run
+        .withSuccessHandler(function(r){
+          if(r.success){ _stuList = r.list; renderCreditMgrGrid(r.list); }
+        })
+        .getStudentList(targetCC);
     })
     .getCreditPendingMap(targetCC);
 }
