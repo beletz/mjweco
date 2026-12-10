@@ -1459,7 +1459,7 @@ body:has(#view-master-dashboard.active) ::-webkit-scrollbar-thumb{ border-color:
 .ms-set-btns{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}
 .ms-run-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .ms-month-lb{font-family:'Jua',sans-serif;font-size:19px;color:#334155;display:flex;align-items:center;gap:10px}
-.ms-month-lb input{padding:9px 12px;border:2px solid #E2E8F0;border-radius:11px;font-size:17px;font-family:'Pretendard',sans-serif}
+.ms-month-lb input,.ms-month-lb select{padding:9px 12px;border:2px solid #E2E8F0;border-radius:11px;font-size:17px;font-family:'Pretendard',sans-serif}
 .ms-st{font-size:15px;font-weight:700;color:#64748B;background:#F1F5F9;border-radius:999px;padding:6px 14px}
 .ms-st.done{color:#065F46;background:#D1FAE5}
 .ms-btn-pre{background:#FEF3C7;color:#92400E;font-size:16px;padding:11px 20px}
@@ -1590,3 +1590,7 @@ body:has(#view-master-dashboard.active) ::-webkit-scrollbar-thumb{ border-color:
 .cmgr-bar i{display:block;height:100%;background:var(--c);border-radius:999px;transition:width .5s}
 .cmgr-next{font-size:13px;color:#475569}
 .cmgr-next b{color:var(--c)}
+/* 🧪 주말 정산: 선생님 테스트 정산 (작은 버튼) */
+.ms-test-row{display:flex;justify-content:flex-end;margin-top:8px}
+.ms-btn-test{border:1.5px dashed #94A3B8;background:#fff;color:#475569;border-radius:999px;padding:5px 12px;font-size:13px;font-family:inherit;cursor:pointer}
+.ms-btn-test:hover{border-color:#F59E0B;color:#92400E;background:#FFFBEB}
