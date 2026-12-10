@@ -6042,20 +6042,26 @@ function buildAssetReportHtml(st, reList){
 
 
 // ============================================================
-// 🧾 주말 정산 (마스터 → 급여 지급 → 🧾 주말 정산, 옛 이름 월말 정산) — 서버 getMonthSettle · previewMonthSettle · confirmMonthSettle · setMonthSettleConfig
+// 🧾 주말·월말 정산 (마스터 → 급여 지급 → 🧾 주말·월말 정산, 설정 period로 고름) — 서버 getMonthSettle · previewMonthSettle · confirmMonthSettle · setMonthSettleConfig
 // ============================================================
 var _ms = null, _msPrev = null;
+// 정산 주기 낱말: 주말(한 주) / 월말(한 달)
+function msWord(period) {
+  return period === 'month' ? { n: '월말', u: '달', t: '이번 달', one: '한 달', eun: '달은' } : { n: '주말', u: '주', t: '이번 주', one: '한 주', eun: '주는' };
+}
+function msPeriodOf(key) { return String(key || '').split('_')[0].length === 7 ? 'month' : 'week'; }
+function msOverlapTxt(p) { return p.overlap && p.overlap.length ? '\n\n⚠️ 날짜가 겹치는 기간을 이미 정산했어요: ' + p.overlap.join(', ') + '\n지금 정산하면 같은 소비가 두 번 계산돼요.' : ''; }
 var MS_FIELDS = [
   { k: 'saveBelow', t: '절약세 기준 소비율', u: '% 미만', h: '이보다 적게 쓰면 절약세' },
   { k: 'saveRate', t: '절약세율', u: '%', h: '정산 때 카드 잔액의 몇 % (예금은 빼고)' },
   { k: 'refundAbove', t: '환급 기준 소비율', u: '% 초과', h: '이보다 많이 쓰면 환급' },
   { k: 'refundRate', t: '환급률', u: '%', h: '기준을 넘게 쓴 금액의 몇 %' },
   { k: 'refundCap', t: '1인당 환급 상한', u: '머니', h: '0이면 상한 없음' },
-  { k: 'poolPct', t: '환급 재원 한도', u: '% (국고)', h: '이번 주 절약세 + 국고 잔액의 몇 %까지' }
+  { k: 'poolPct', t: '환급 재원 한도', u: '% (국고)', h: '이번 정산 절약세 + 국고 잔액의 몇 %까지' }
 ];
-// 📖 주말 정산 기준 설명 (선생님 화면 · 학생 명세서 함께 씀). c = 지금 기준값, 예시 숫자도 기준값으로 계산
+// 📖 정산 기준 설명 (선생님 화면 · 학생 명세서 함께 씀). c = 지금 기준값, 예시 숫자도 기준값으로 계산
 function msExplainHtml(c, forStudent) {
-  var W = function (n) { return Math.floor(n).toLocaleString() + ' 머니'; };
+  var W = function (n) { return Math.floor(n).toLocaleString() + ' 머니'; }, P = msWord(c.period);
   var inc = 10000, lowPct = Math.max(0, Math.floor(c.saveBelow / 2)), lowSpend = inc * lowPct / 100, card = 6000;
   var tax = Math.floor(card * c.saveRate / 100);
   var midPct = Math.round((c.saveBelow + c.refundAbove) / 2), hiPct = Math.min(100, c.refundAbove + 30), hiSpend = inc * hiPct / 100;
@@ -6064,10 +6070,10 @@ function msExplainHtml(c, forStudent) {
   var sec = function (ic, t, body, cls) { return '<div class="mse-sec' + (cls ? ' ' + cls : '') + '"><div class="mse-t">' + ic + ' ' + t + '</div>' + body + '</div>'; };
   var ex = function (s) { return '<div class="mse-ex">✏️ <b>예시</b> ' + s + '</div>'; };
   var h = '<details class="mse"' + (forStudent ? '' : '') + '><summary>📖 정산 기준 자세히 알아보기 <small>자산 · 인정 소비 · 소비율 · 절약세 · 환급</small></summary><div class="mse-body">';
-  h += sec('🤔', '주말 정산은 왜 할까요?', '<p>돈을 모으기만 하고 전혀 쓰지 않으면 우리 반 가게와 나라 살림이 돌아가지 않아요. 그래서 한 주 동안 <b>가진 자산에 비해 얼마나 썼는지</b>를 보고, 너무 적게 쓴 사람은 <b>절약세</b>를 조금 내고, 많이 쓴 사람은 <b>환급</b>으로 조금 돌려받아요. 진짜 나라의 <b>연말정산</b>처럼, 우리 반은 한 주(월요일~일요일)마다 해 보는 거예요.</p>');
-  h += sec('💼', '현재 자산 — 정산할 때 가진 돈 모두', '<div class="mse-f">현재 자산 = 카드 잔액 + 예금 + 주식 평가액</div><p>이번 주에 주급을 얼마 받았는지가 아니라 <b>지금 가진 돈 전체</b>를 봐요. 그래서 많이 모아 둔 사람은 그만큼 더 써야 절약세를 피할 수 있어요.</p><p>자산도 소비도 <b>0</b>이면 <b>➖ 대상 아님</b>이에요.</p>');
-  h += sec('🛒', '인정 소비 — 그 주에 우리 반 나라 안에서 쓴 돈', '<p>매점·도매상 구매, 간식, 아바타 아이템, 세금, 국고 기부, 월세·전세·자리 매입, 복권, 증권 정보, 지출로 기록한 돈이에요.</p><p>📈 <b>주식</b>은 그 주에 <b>산 금액 − 판 금액</b>이 남을 때만 소비로 쳐요. (5,000 머니어치 사고 5,000 머니어치 팔면 소비 0)</p><p class="mse-no">❌ 소비가 아닌 것: <b>예금</b>(돈을 모아 두는 것), <b>벌금</b>(벌을 받은 것), 선생님 잔액 조정, 지난 정산 절약세</p>');
-  h += sec('📊', '소비율 — 가진 자산에 비해 쓴 돈의 비율', '<div class="mse-f">소비율 = 이번 주 인정 소비 ÷ 현재 자산 × 100</div>' + ex('자산이 ' + W(inc) + '이고 이번 주에 ' + W(inc * midPct / 100) + '를 썼어요 → ' + (inc * midPct / 100).toLocaleString() + ' ÷ ' + inc.toLocaleString() + ' × 100 = <b>' + midPct + '%</b>') +
+  h += sec('🤔', P.n + ' 정산은 왜 할까요?', '<p>돈을 모으기만 하고 전혀 쓰지 않으면 우리 반 가게와 나라 살림이 돌아가지 않아요. 그래서 ' + P.one + ' 동안 <b>가진 자산에 비해 얼마나 썼는지</b>를 보고, 너무 적게 쓴 사람은 <b>절약세</b>를 조금 내고, 많이 쓴 사람은 <b>환급</b>으로 조금 돌려받아요. 진짜 나라의 <b>연말정산</b>처럼, 우리 반은 ' + (P.u === '달' ? '한 달' : '한 주(월요일~일요일)') + '마다 해 보는 거예요.</p>');
+  h += sec('💼', '현재 자산 — 정산할 때 가진 돈 모두', '<div class="mse-f">현재 자산 = 카드 잔액 + 예금 + 주식 평가액</div><p>' + P.t + '에 주급을 얼마 받았는지가 아니라 <b>지금 가진 돈 전체</b>를 봐요. 그래서 많이 모아 둔 사람은 그만큼 더 써야 절약세를 피할 수 있어요.</p><p>자산도 소비도 <b>0</b>이면 <b>➖ 대상 아님</b>이에요.</p>');
+  h += sec('🛒', '인정 소비 — 그 ' + P.u + '에 우리 반 나라 안에서 쓴 돈', '<p>매점·도매상 구매, 간식, 아바타 아이템, 세금, 국고 기부, 월세·전세·자리 매입, 복권, 증권 정보, 지출로 기록한 돈이에요.</p><p>📈 <b>주식</b>은 그 ' + P.u + '에 <b>산 금액 − 판 금액</b>이 남을 때만 소비로 쳐요. (5,000 머니어치 사고 5,000 머니어치 팔면 소비 0)</p><p class="mse-no">❌ 소비가 아닌 것: <b>예금</b>(돈을 모아 두는 것), <b>벌금</b>(벌을 받은 것), 선생님 잔액 조정, 지난 정산 절약세</p>');
+  h += sec('📊', '소비율 — 가진 자산에 비해 쓴 돈의 비율', '<div class="mse-f">소비율 = ' + P.t + ' 인정 소비 ÷ 현재 자산 × 100</div>' + ex('자산이 ' + W(inc) + '이고 ' + P.t + '에 ' + W(inc * midPct / 100) + '를 썼어요 → ' + (inc * midPct / 100).toLocaleString() + ' ÷ ' + inc.toLocaleString() + ' × 100 = <b>' + midPct + '%</b>') +
     '<div class="mse-scale"><span class="tax">0% ~ ' + c.saveBelow + '% 미만<br><b>🐷 절약세</b></span><span class="none">' + c.saveBelow + '% ~ ' + c.refundAbove + '%<br><b>🙂 정산 없음</b></span><span class="refund">' + c.refundAbove + '% 초과<br><b>🎁 환급</b></span></div>');
   h += sec('🐷', '절약세 — 너무 적게 썼을 때 (소비율 ' + c.saveBelow + '% 미만)', '<div class="mse-f">절약세 = 정산할 때 카드 잔액 × ' + c.saveRate + '%</div><p>쓰지 않고 쌓아 둔 돈에 조금 붙는 세금이에요. <b>예금에 넣어 둔 돈은 빼고 카드 잔액에만</b> 붙어요. 걷은 절약세는 <b>국고</b>로 들어가요.</p>' +
     ex('자산 ' + W(inc) + ', 소비 ' + W(lowSpend) + ' → 소비율 ' + lowPct + '% (' + c.saveBelow + '% 미만) → 카드 잔액이 ' + W(card) + '면 절약세 <b>' + W(tax) + '</b>'), 'tax');
@@ -6075,9 +6081,9 @@ function msExplainHtml(c, forStudent) {
   h += sec('🎁', '환급 — 많이 썼을 때 (소비율 ' + c.refundAbove + '% 초과)', '<div class="mse-f">환급 = (인정 소비 − 현재 자산 × ' + c.refundAbove + '%) × ' + c.refundRate + '%</div><p>기준(' + c.refundAbove + '%)보다 <b>넘게 쓴 부분</b>의 ' + c.refundRate + '%를 국고에서 돌려줘요. 쓴 돈 전부가 아니라 넘게 쓴 부분에만 붙어요.' + (c.refundCap > 0 ? ' 한 사람이 받을 수 있는 환급은 최대 <b>' + W(c.refundCap) + '</b>예요.' : ' 한 사람당 상한은 없어요.') + '</p>' +
     ex('자산 ' + W(inc) + ', 소비 ' + W(hiSpend) + ' → 소비율 ' + hiPct + '% → 넘게 쓴 금액 ' + hiSpend.toLocaleString() + ' − ' + (inc * c.refundAbove / 100).toLocaleString() + ' = ' + W(over) + ' → × ' + c.refundRate + '% = <b>' + W(ref) + '</b>' + (capped ? ' → 상한 때문에 <b>' + W(c.refundCap) + '</b>' : '')) +
     '<p class="mse-no">⚠️ 환급을 받으려고 일부러 많이 쓰면 손해예요. ' + W(over) + '를 더 써서 ' + W(ref) + '만 돌려받으니까요.</p>', 'refund');
-  h += sec('💰', '환급 재원 한도 — 국고가 모자랄 때', '<div class="mse-f">환급에 쓸 수 있는 돈 = 이번 주 절약세 합계 + 국고 잔액 × ' + c.poolPct + '%</div><p>환급하려는 돈을 모두 합친 금액이 이 한도보다 많으면, 환급받는 <b>모든 사람의 금액을 같은 비율로</b> 줄여요. 줄인 비율은 결과와 명세서에 나와요.</p>' +
-    ex('국고 ' + W(tr) + ', 이번 주 절약세 ' + W(poolTax) + ' → 한도 ' + poolTax.toLocaleString() + ' + ' + Math.floor(tr * c.poolPct / 100).toLocaleString() + ' = ' + W(pool) + '. 환급 합계가 ' + W(want) + '면 한도의 2배라서 모두 <b>50%</b>만 받아요 (300 → 150).'));
-  h += sec('📌', '알아 두기', '<ul><li>모든 금액은 1 머니보다 작은 부분을 <b>버려요</b>(내림).</li><li>같은 주는 <b>한 번만</b> 정산해요.</li><li>정산 결과는 용돈기입장에 <b>[주말정산]</b>으로 남고, 내 결과는 🧾 주말정산 명세서에서 볼 수 있어요.</li>' + (forStudent ? '' : '<li>기준을 바꾸면 <b>다음 정산부터</b> 적용돼요. 이미 정산한 주는 그때 기준으로 남아요.</li><li>국고가 너무 줄지 않도록 환급 재원 한도와 1인당 상한을 함께 정해 주세요.</li>') + '</ul>');
+  h += sec('💰', '환급 재원 한도 — 국고가 모자랄 때', '<div class="mse-f">환급에 쓸 수 있는 돈 = ' + P.t + ' 절약세 합계 + 국고 잔액 × ' + c.poolPct + '%</div><p>환급하려는 돈을 모두 합친 금액이 이 한도보다 많으면, 환급받는 <b>모든 사람의 금액을 같은 비율로</b> 줄여요. 줄인 비율은 결과와 명세서에 나와요.</p>' +
+    ex('국고 ' + W(tr) + ', ' + P.t + ' 절약세 ' + W(poolTax) + ' → 한도 ' + poolTax.toLocaleString() + ' + ' + Math.floor(tr * c.poolPct / 100).toLocaleString() + ' = ' + W(pool) + '. 환급 합계가 ' + W(want) + '면 한도의 2배라서 모두 <b>50%</b>만 받아요 (300 → 150).'));
+  h += sec('📌', '알아 두기', '<ul><li>모든 금액은 1 머니보다 작은 부분을 <b>버려요</b>(내림).</li><li>같은 ' + P.eun + ' <b>한 번만</b> 정산해요.</li><li>정산 결과는 용돈기입장에 <b>[' + P.n + '정산]</b>으로 남고, 내 결과는 🧾 ' + P.n + '정산 명세서에서 볼 수 있어요.</li>' + (forStudent ? '' : '<li>기준을 바꾸면 <b>다음 정산부터</b> 적용돼요. 이미 정산한 ' + P.eun + ' 그때 기준으로 남아요.</li><li>국고가 너무 줄지 않도록 환급 재원 한도와 1인당 상한을 함께 정해 주세요.</li>') + '</ul>');
   return h + '</div></details>';
 }
 var MS_KIND = { tax: ['🐷 절약세', 'tax'], none: ['🙂 정산 없음', 'none'], refund: ['🎁 환급', 'refund'], na: ['➖ 대상 아님', 'na'] };
@@ -6092,37 +6098,42 @@ function loadMonthSettle() {
   }).withFailureHandler(function (e) { box.innerHTML = '<div class="empty-msg">오류: ' + esc(e.message) + '</div>'; }).getMonthSettle(_adminCC, _isTeacher === true);
 }
 function renderMonthSettle() {
-  var box = $('ms-body'), c = _ms.cfg, keep = ($('ms-month') || {}).value || _ms.defaultWeek;
+  var box = $('ms-body'), c = _ms.cfg, P = msWord(_ms.cfg.period), keep = ($('ms-month') || {}).value;
+  if (!_ms.weeks.some(function (w) { return w.key === keep; })) keep = _ms.defaultWeek;
+  if ($('ms-title')) $('ms-title').textContent = '🧾 ' + P.n + ' 정산';
   if ($('ms-treasury')) $('ms-treasury').textContent = '🏛️ 지금 국고 ' + msWon(_ms.treasury);
   var h = '<div class="ms-rule">' +
     '<div class="ms-rule-c tax"><b>🐷 절약세</b><span>소비율 <b>' + c.saveBelow + '% 미만</b><br>카드 잔액의 ' + c.saveRate + '% → 국고</span></div>' +
     '<div class="ms-rule-c none"><b>🙂 정산 없음</b><span>소비율 <b>' + c.saveBelow + '% ~ ' + c.refundAbove + '%</b></span></div>' +
     '<div class="ms-rule-c refund"><b>🎁 환급</b><span>소비율 <b>' + c.refundAbove + '% 초과</b><br>넘게 쓴 금액의 ' + c.refundRate + '% ← 국고</span></div></div>';
   h += msExplainHtml(c, false);
-  h += '<details class="ms-card ms-set"><summary>⚙️ 정산 기준 바꾸기 <small>저장하면 다음 정산부터 적용돼요</small></summary><div class="ms-set-grid">' +
+  h += '<details class="ms-card ms-set"><summary>⚙️ 정산 기준 바꾸기 <small>저장하면 다음 정산부터 적용돼요</small></summary><div class="ms-period" role="radiogroup" aria-label="정산 주기">' +
+    [['week', '🗓️ 주말 정산', '한 주(월~일)마다'], ['month', '📆 월말 정산', '한 달마다']].map(function (x) {
+      return '<label><input type="radio" name="ms-period" value="' + x[0] + '"' + (c.period === x[0] ? ' checked' : '') + '><span><b>' + x[1] + '</b>' + x[2] + '</span></label>';
+    }).join('') + '</div><div class="ms-set-grid">' +
     MS_FIELDS.map(function (f) {
       return '<label class="ms-f"><span class="ms-f-t">' + f.t + '</span><span class="ms-f-in"><input type="number" min="0" step="' + (f.k === 'refundCap' ? 1 : 0.5) + '" id="ms-c-' + f.k + '" value="' + c[f.k] + '"><em>' + f.u + '</em></span><small>' + f.h + '</small></label>';
     }).join('') + '</div><div class="ms-set-btns"><button class="btn btn-outline btn-sm" onclick="msCfgDefault()">↩️ 기본값</button><button class="btn btn-green btn-sm" onclick="msCfgSave()"><i class="fa-solid fa-floppy-disk"></i> 기준 저장</button></div></details>';
-  h += '<div class="ms-card ms-run"><div class="ms-run-row"><label class="ms-month-lb">정산할 주 <select id="ms-month" onchange="msMonthChanged()">' + _ms.weeks.map(function (w) { return '<option value="' + w.key + '"' + (w.key === keep ? ' selected' : '') + '>' + w.label + '</option>'; }).join('') + '</select></label>' +
+  h += '<div class="ms-card ms-run"><div class="ms-run-row"><label class="ms-month-lb">정산할 ' + P.u + ' <select id="ms-month" onchange="msMonthChanged()">' + _ms.weeks.map(function (w) { return '<option value="' + w.key + '"' + (w.key === keep ? ' selected' : '') + '>' + w.label + '</option>'; }).join('') + '</select></label>' +
     '<span id="ms-month-st" class="ms-st"></span>' +
     '<button class="btn ms-btn-pre" onclick="msPreview()">🔍 미리보기</button>' +
     '<button class="btn ms-btn-go" id="ms-go" onclick="msConfirm()" disabled>✅ 정산 확정</button></div>' +
     '<div class="ms-test-row"><button type="button" class="ms-btn-test" onclick="msTest()">🧪 교사 권한으로 바로 정산 (테스트)</button></div>' +
-    '<div class="ms-note">💡 <b>미리보기</b>는 돈을 움직이지 않고 계산만 보여 줘요. 미리보기를 본 뒤에 <b>정산 확정</b>을 누를 수 있어요. 같은 주는 한 번만 정산돼요.</div>' +
+    '<div class="ms-note">💡 <b>미리보기</b>는 돈을 움직이지 않고 계산만 보여 줘요. 미리보기를 본 뒤에 <b>정산 확정</b>을 누를 수 있어요. 같은 ' + P.eun + ' 한 번만 정산돼요.</div>' +
     '<div id="ms-result"></div></div>';
   h += '<div class="ms-card"><div class="ms-h">📚 정산 기록</div>' + (_ms.history.length ? '<div class="ms-hist">' + _ms.history.map(function (x, i) {
     var s = x.summary || {};
     return '<button class="ms-hist-i" onclick="msShowHist(' + i + ')"><b>' + x.label + '</b><span>🐷 ' + msWon(s.taxTotal) + ' · 🎁 ' + msWon(s.refundPaid) + (s.ratioPct < 100 ? ' (' + s.ratioPct + '%)' : '') + '</span></button>';
-  }).join('') + '</div>' : '<div class="empty-msg">아직 정산한 주가 없어요.</div>') + '</div>';
+  }).join('') + '</div>' : '<div class="empty-msg">아직 정산한 기록이 없어요.</div>') + '</div>';
   box.innerHTML = h;
   msMonthChanged();
 }
 function msMonthChanged() {
   var ym = ($('ms-month') || {}).value, st = $('ms-month-st'), done = _ms && _ms.doneWeeks.indexOf(ym) >= 0;
   _msPrev = null; if ($('ms-go')) $('ms-go').disabled = true; if ($('ms-result')) $('ms-result').innerHTML = '';
-  if (st) { st.className = 'ms-st' + (done ? ' done' : ''); st.textContent = !ym ? '' : done ? '✅ 정산 완료' : ym === _ms.thisWeek ? '⏳ 이번 주 (아직 정산 안 함)' : '🕓 아직 정산 안 함'; }
+  if (st) { st.className = 'ms-st' + (done ? ' done' : ''); st.textContent = !ym ? '' : done ? '✅ 정산 완료' : ym === _ms.thisWeek ? '⏳ ' + msWord(_ms.cfg.period).t + ' (아직 정산 안 함)' : '🕓 아직 정산 안 함'; }
 }
-function msCfgRead() { var o = {}; MS_FIELDS.forEach(function (f) { o[f.k] = Number(($('ms-c-' + f.k) || {}).value); }); return o; }
+function msCfgRead() { var o = {}; MS_FIELDS.forEach(function (f) { o[f.k] = Number(($('ms-c-' + f.k) || {}).value); }); o.period = (document.querySelector('input[name=ms-period]:checked') || {}).value || _ms.cfg.period; return o; }
 function msCfgDefault() { MS_FIELDS.forEach(function (f) { if ($('ms-c-' + f.k)) $('ms-c-' + f.k).value = _ms.defaults[f.k]; }); }
 function msCfgSave() {
   var c = msCfgRead();
@@ -6134,19 +6145,19 @@ function msCfgSave() {
   }).withFailureHandler(function (e) { alert('오류: ' + e.message); }).setMonthSettleConfig(_adminCC, c, _isTeacher === true);
 }
 function msPreview() {
-  var ym = ($('ms-month') || {}).value; if (!ym) return alert('정산할 주를 골라 주세요.');
+  var ym = ($('ms-month') || {}).value; if (!ym) return alert('정산할 기간을 골라 주세요.');
   showLoading();
   google.script.run.withSuccessHandler(function (r) {
     hideLoading();
     if (!r || !r.success) return alert((r && r.msg) || '계산하지 못했어요.');
     _msPrev = r.done ? null : r;
     $('ms-go').disabled = !!r.done;
-    $('ms-result').innerHTML = msTable(r, r.done ? '✅ ' + r.label + '은(는) 이미 정산했어요. (저장된 결과)' : '🔍 ' + r.label + ' 미리보기 — 아직 돈은 움직이지 않았어요' + (r.isThisWeek ? ' · ⚠️ 이번 주 지금까지의 기록이에요' : ''));
+    $('ms-result').innerHTML = msTable(r, r.done ? '✅ ' + r.label + '은(는) 이미 정산했어요. (저장된 결과)' : '🔍 ' + r.label + ' 미리보기 — 아직 돈은 움직이지 않았어요' + (r.isThisWeek ? ' · ⚠️ ' + msWord(msPeriodOf(ym)).t + ' 지금까지의 기록이에요' : '') + (r.overlap && r.overlap.length ? '<div class="ms-note">⚠️ 날짜가 겹치는 기간을 이미 정산했어요: <b>' + r.overlap.join(', ') + '</b> — 정산하면 같은 소비가 두 번 계산돼요.</div>' : ''));
     if (typeof salMotion === 'function') salMotion($('ms-result').children, 10);
   }).withFailureHandler(function (e) { hideLoading(); alert('오류: ' + e.message); }).previewMonthSettle(_adminCC, ym, _isTeacher === true);
 }
 function msTable(r, title) {
-  var s = r.summary || {}, c = r.cfg || {}, old = /^\d{4}-\d{2}$/.test(r.ym || '');   // old = 예전 월말 정산 기록(소득 기준)
+  var s = r.summary || {}, c = r.cfg || {}, old = !!(r.rows || []).length && r.rows[0].asset == null;   // old = 예전 월말 정산 기록(소득 기준)
   var h = '<div class="ms-res-title">' + title + '</div><div class="ms-sum">' +
     '<div class="ms-tile tax"><small>🐷 절약세 총액</small><b>' + msWon(s.taxTotal) + '</b><span>' + (s.taxCnt || 0) + '명 → 국고</span></div>' +
     '<div class="ms-tile refund"><small>🎁 환급 총액</small><b>' + msWon(s.refundPaid) + '</b><span>' + (s.refundCnt || 0) + '명' + (s.ratioPct < 100 ? ' · 조정 전 ' + msWon(s.refundRaw) + ' → <b>' + s.ratioPct + '%</b>로 줄임' : ' · 조정 없음') + '</span></div>' +
@@ -6170,14 +6181,14 @@ function msShowHist(i) {
 }
 // 🧪 선생님 테스트 정산: 미리보기 없이 바로, 이미 정산한 주라도 다시 할 수 있음 (돈은 진짜로 움직임)
 function msTest() {
-  var ym = ($('ms-month') || {}).value; if (!ym) return alert('정산할 주를 골라 주세요.');
+  var ym = ($('ms-month') || {}).value; if (!ym) return alert('정산할 기간을 골라 주세요.');
   var err = function (e) { hideLoading(); alert('오류: ' + e.message); };
   showLoading();
   google.script.run.withSuccessHandler(async function (p) {
     hideLoading();
     if (!p || !p.success) return alert((p && p.msg) || '계산하지 못했어요.');
     var s = p.summary;
-    if (!await uiConfirm('🧪 [' + p.label + ' 테스트 정산]\n\n🐷 절약세 ' + msWon(s.taxTotal) + ' (' + s.taxCnt + '명) → 국고\n🎁 환급 ' + msWon(s.refundPaid) + ' (' + s.refundCnt + '명) ← 국고\n\n⚠️ 테스트지만 학생 카드와 국고의 돈이 진짜로 움직여요.\n같은 주에 여러 번 할 수 있고, 진짜 정산 확정은 따로 할 수 있어요.\n\n지금 정산할까요?')) return;
+    if (!await uiConfirm('🧪 [' + p.label + ' 테스트 정산]\n\n🐷 절약세 ' + msWon(s.taxTotal) + ' (' + s.taxCnt + '명) → 국고\n🎁 환급 ' + msWon(s.refundPaid) + ' (' + s.refundCnt + '명) ← 국고\n\n⚠️ 테스트지만 학생 카드와 국고의 돈이 진짜로 움직여요.\n같은 기간을 여러 번 할 수 있고, 진짜 정산 확정은 따로 할 수 있어요.' + msOverlapTxt(p) + '\n\n지금 정산할까요?')) return;
     showLoading();
     google.script.run.withSuccessHandler(function (r) {
       hideLoading();
@@ -6189,8 +6200,8 @@ function msTest() {
 }
 async function msConfirm() {
   var p = _msPrev; if (!p) return alert('먼저 미리보기를 눌러 결과를 확인해 주세요.');
-  var s = p.summary;
-  if (!await uiConfirm('🧾 [' + p.label + ' 주말 정산 확정]\n\n🐷 절약세 ' + msWon(s.taxTotal) + ' (' + s.taxCnt + '명) → 국고\n🎁 환급 ' + msWon(s.refundPaid) + ' (' + s.refundCnt + '명) ← 국고' + (s.ratioPct < 100 ? '\n   (재원이 모자라 ' + s.ratioPct + '%로 줄여서 지급)' : '') + '\n🏛️ 정산 후 국고 ' + msWon(s.treasuryAfter) + (p.isThisWeek ? '\n\n⚠️ 이번 주는 아직 끝나지 않았어요. 지금 정산하면 남은 날의 거래는 반영되지 않아요.' : '') + '\n\n같은 주는 다시 정산할 수 없어요. 확정할까요?')) return;
+  var s = p.summary, P = msWord(msPeriodOf(p.ym));
+  if (!await uiConfirm('🧾 [' + p.label + ' ' + P.n + ' 정산 확정]\n\n🐷 절약세 ' + msWon(s.taxTotal) + ' (' + s.taxCnt + '명) → 국고\n🎁 환급 ' + msWon(s.refundPaid) + ' (' + s.refundCnt + '명) ← 국고' + (s.ratioPct < 100 ? '\n   (재원이 모자라 ' + s.ratioPct + '%로 줄여서 지급)' : '') + '\n🏛️ 정산 후 국고 ' + msWon(s.treasuryAfter) + (p.isThisWeek ? '\n\n⚠️ 이번 ' + P.eun + ' 아직 끝나지 않았어요. 지금 정산하면 남은 날의 거래는 반영되지 않아요.' : '') + msOverlapTxt(p) + '\n\n같은 ' + P.eun + ' 다시 정산할 수 없어요. 확정할까요?')) return;
   showLoading();
   google.script.run.withSuccessHandler(function (r) {
     hideLoading();

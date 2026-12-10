@@ -428,7 +428,7 @@
   var msIdx = 0;
   function loadSettle() {
     var box = $('wt-settle-box'), sno = target();
-    if (!sno) { box.innerHTML = empty('🧾', '학생을 고르면 주말정산 명세서가 보여요.'); return; }
+    if (!sno) { box.innerHTML = empty('🧾', '학생을 고르면 정산 명세서가 보여요.'); return; }
     box.innerHTML = '<div class="empty-msg">불러오는 중...</div>';
     google.script.run.withSuccessHandler(function (r) {
       if (!r || !r.success) { box.innerHTML = fail(r && r.msg); return; }
@@ -440,15 +440,16 @@
   function renderSettle(r) {
     settleData = r;
     var box = $('wt-settle-box'), c = r.cfg, x = r.list[msIdx];
-    var guide = '<div class="mss-guide">📅 <b>다음 정산 기준</b> · 한 주 동안 현재 자산(카드+예금+주식)의 <b>' + c.saveBelow + '% 이상</b> 쓰면 절약세가 없어요. <b>' + c.refundAbove + '%를 넘게</b> 쓰면 넘게 쓴 금액의 ' + c.refundRate + '%를 환급받아요. ' + c.saveBelow + '%보다 적게 쓰면 카드 잔액의 ' + c.saveRate + '%를 절약세로 내요.<br><small>인정 소비: 매점·도매 구매, 간식, 아바타, 세금, 기부, 임대료·자리 매입, 복권, 주식(산 금액 − 판 금액) · 예금과 벌금은 빼요.</small></div>';
-    if (!x) { box.innerHTML = '<div class="mss-head"><div class="mss-title">🧾 주말정산 명세서</div></div>' + empty('🧾', '아직 받은 주말정산 명세서가 없어요.') + guide + (typeof msExplainHtml === 'function' ? msExplainHtml(c, true) : ''); return; }
+    var guide = '<div class="mss-guide">📅 <b>다음 정산 기준</b> · ' + (c.period === 'month' ? '한 달' : '한 주') + ' 동안 현재 자산(카드+예금+주식)의 <b>' + c.saveBelow + '% 이상</b> 쓰면 절약세가 없어요. <b>' + c.refundAbove + '%를 넘게</b> 쓰면 넘게 쓴 금액의 ' + c.refundRate + '%를 환급받아요. ' + c.saveBelow + '%보다 적게 쓰면 카드 잔액의 ' + c.saveRate + '%를 절약세로 내요.<br><small>인정 소비: 매점·도매 구매, 간식, 아바타, 세금, 기부, 임대료·자리 매입, 복권, 주식(산 금액 − 판 금액) · 예금과 벌금은 빼요.</small></div>';
+    if (!x) { box.innerHTML = '<div class="mss-head"><div class="mss-title">🧾 ' + (c.period === 'month' ? '월말' : '주말') + '정산 명세서</div></div>' + empty('🧾', '아직 받은 정산 명세서가 없어요.') + guide + (typeof msExplainHtml === 'function' ? msExplainHtml(c, true) : ''); return; }
     var k = { tax: ['🐷 절약세', 'tax'], none: ['🙂 정산 없음', 'none'], refund: ['🎁 환급', 'refund'], na: ['➖ 대상 아님', 'na'] }[x.kind] || ['-', ''];
     var res = x.kind === 'tax' ? '−' + won(x.amount) : x.kind === 'refund' ? '+' + won(x.amount) : '0 머니';
     var why = x.kind === 'tax' ? '소비율이 ' + x.cfg.saveBelow + '%보다 적어서 카드 잔액 ' + won(x.card) + '의 ' + x.cfg.saveRate + '%를 냈어요.'
       : x.kind === 'refund' ? '소비율이 ' + x.cfg.refundAbove + '%를 넘어서 넘게 쓴 금액의 ' + x.cfg.refundRate + '%를 돌려받았어요.' + (x.ratioPct < 100 ? ' 국고 재원이 모자라 원래 ' + won(x.raw) + '에서 <b>' + x.ratioPct + '%</b>로 줄었어요.' : '')
       : x.kind === 'na' ? (x.asset == null ? '이 달에는 소득이 없어서' : '자산과 소비가 모두 0이라') + ' 정산 대상이 아니었어요.' : '소비율이 ' + x.cfg.saveBelow + '% ~ ' + x.cfg.refundAbove + '% 사이라 내거나 받을 돈이 없어요.';
     var pct = x.ratio == null ? (x.kind === 'refund' ? 100 : 0) : Math.min(100, x.ratio);
-    var h = '<div class="mss-head"><div class="mss-title">🧾 주말정산 명세서</div><div class="mss-month">' +
+    var per = String(x.ym).split('_')[0].length === 7 ? 'month' : 'week';
+    var h = '<div class="mss-head"><div class="mss-title">🧾 ' + (per === 'month' ? '월말' : '주말') + '정산 명세서</div><div class="mss-month">' +
       (msIdx < r.list.length - 1 ? '<button class="hof-nav" onclick="settleGo(1)" aria-label="이전 정산">◀</button>' : '') + '<b>' + x.label + '</b>' +
       (msIdx > 0 ? '<button class="hof-nav" onclick="settleGo(-1)" aria-label="다음 정산">▶</button>' : '') + '</div></div>';
     h += '<div class="mss-card ' + k[1] + '"><div class="mss-grid">' +
@@ -456,7 +457,7 @@
       '<div class="mss-bar"><span style="width:' + pct + '%"></span><i style="left:' + Math.min(100, x.cfg.saveBelow) + '%"></i><i style="left:' + Math.min(100, x.cfg.refundAbove) + '%"></i></div>' +
       '<div class="mss-bar-lb"><span style="left:' + Math.min(100, x.cfg.saveBelow) + '%">' + x.cfg.saveBelow + '%</span><span style="left:' + Math.min(100, x.cfg.refundAbove) + '%">' + x.cfg.refundAbove + '%</span></div>' +
       '<div class="mss-res"><span class="ms-kind ' + k[1] + '">' + k[0] + '</span><b>' + res + '</b></div><div class="mss-why">' + why + '</div></div>';
-    box.innerHTML = h + guide + (typeof msExplainHtml === 'function' ? msExplainHtml(x.cfg, true) : '');
+    box.innerHTML = h + guide + (typeof msExplainHtml === 'function' ? msExplainHtml(Object.assign({}, x.cfg, { period: per }), true) : '');
     motion(box.children);
   }
 

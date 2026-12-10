@@ -1594,3 +1594,12 @@ body:has(#view-master-dashboard.active) ::-webkit-scrollbar-thumb{ border-color:
 .ms-test-row{display:flex;justify-content:flex-end;margin-top:8px}
 .ms-btn-test{border:1.5px dashed #94A3B8;background:#fff;color:#475569;border-radius:999px;padding:5px 12px;font-size:13px;font-family:inherit;cursor:pointer}
 .ms-btn-test:hover{border-color:#F59E0B;color:#92400E;background:#FFFBEB}
+/* 🗓️ 정산 주기 고르기 (주말 / 월말) */
+.ms-period{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+.ms-period label{cursor:pointer}
+.ms-period input{position:absolute;opacity:0}
+.ms-period span{display:flex;flex-direction:column;align-items:center;gap:2px;border:2px solid #E2E8F0;border-radius:14px;padding:12px;font-size:14px;color:#64748B;background:#fff}
+.ms-period b{font-family:'Jua',sans-serif;font-weight:400;font-size:20px;color:#334155}
+.ms-period input:checked+span{border-color:#10B981;background:#ECFDF5;color:#047857}
+.ms-period input:checked+span b{color:#047857}
+.ms-period input:focus-visible+span{outline:3px solid #6EE7B7}
