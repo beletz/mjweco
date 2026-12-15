@@ -1603,3 +1603,87 @@ body:has(#view-master-dashboard.active) ::-webkit-scrollbar-thumb{ border-color:
 .ms-period input:checked+span{border-color:#10B981;background:#ECFDF5;color:#047857}
 .ms-period input:checked+span b{color:#047857}
 .ms-period input:focus-visible+span{outline:3px solid #6EE7B7}
+
+/* 🎫 복권: 로또 · 연금복권 (lottery.js) */
+.lot-top{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:16px}
+.lot-games{display:flex;gap:8px}
+.lot-gtab{font-family:inherit;font-size:18px;padding:10px 20px;border-radius:14px;border:2px solid var(--line);background:#fff;color:var(--dark);cursor:pointer;transition:transform .15s var(--ease),background .15s}
+.lot-gtab:hover{transform:translateY(-2px)}
+.lot-gtab.act{background:#FEF3C7;border-color:#F59E0B;color:#92400E}
+.lot-body{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:18px;align-items:start}
+.lot-card{margin:0}
+.lot-help{font-size:16px;color:var(--gray);margin:4px 0 12px}
+.lot-closed{background:#FEF3C7;color:#92400E;border-radius:12px;padding:14px;font-size:16px}
+.lot-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;max-width:340px}
+.lot-num{font-family:inherit;font-size:20px;aspect-ratio:1;border-radius:50%;border:2px solid var(--line);background:#fff;cursor:pointer;transition:transform .12s var(--ease)}
+.lot-num:hover{transform:scale(1.08)}
+.lot-num.on{color:#fff;border-color:transparent;transform:scale(1.05)}
+.lot-num.on.lb1,.lot-ball.lb1{background:#F59E0B}
+.lot-num.on.lb2,.lot-ball.lb2{background:#3B82F6}
+.lot-num.on.lb3,.lot-ball.lb3{background:#EF4444}
+.lot-num.on.lb4,.lot-ball.lb4{background:#10B981}
+.lot-pick-st{margin-top:8px;font-size:15px;color:var(--gray)}
+.lot-prow{display:flex;gap:8px}
+.lot-prow select{width:100px;margin:0}
+.lot-prow input{flex:1;margin:0;font-size:22px;letter-spacing:6px}
+.lot-btns{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.lot-btns .sb{width:auto;margin:0;padding:12px 18px}
+.lot-cart-title{font-size:17px;margin:14px 0 8px}
+.lot-cart-title small{color:var(--gray);font-size:13px}
+.lot-cart,.lot-mine{display:flex;flex-direction:column;gap:6px}
+.lot-tk{display:flex;align-items:center;gap:4px;flex-wrap:wrap;background:var(--surf);border-radius:12px;padding:8px 10px}
+.lot-tk em{font-style:normal;font-size:13px;color:var(--gray);margin-left:auto}
+.lot-tk.win{background:#FEF3C7}
+.lot-tk.win em{color:#B45309;font-size:15px}
+.lot-x{margin-left:6px;border:0;background:transparent;font-size:16px;cursor:pointer;color:var(--gray)}
+.lot-buy{margin-top:12px}
+.lot-ball{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:50%;color:#fff;font-size:16px;background:#94A3B8}
+.lot-ball.sm{width:28px;height:28px;font-size:14px}
+.lot-ball.big{width:54px;height:54px;font-size:24px;box-shadow:inset -4px -6px 0 rgba(0,0,0,.12)}
+.lot-ball.empty,.lot-digit.empty,.lot-jo.empty{background:#E2E8F0;color:#94A3B8;box-shadow:none}
+.lot-digit{display:inline-flex;align-items:center;justify-content:center;width:30px;height:36px;border-radius:8px;background:#fff;border:2px solid var(--line);font-size:18px}
+.lot-digit.sm{width:24px;height:28px;font-size:15px}
+.lot-digit.big{width:34px;height:46px;font-size:24px;border-color:#F59E0B;color:#92400E}
+.lot-digit.big.empty{border-color:var(--line)}
+.lot-jo{display:inline-flex;align-items:center;padding:0 10px;height:36px;border-radius:8px;background:#DBEAFE;color:#1E40AF;font-size:16px;margin-right:4px}
+.lot-jo.sm{height:28px;font-size:14px}
+.lot-jo.big{height:46px;font-size:18px;padding:0 8px}
+.lot-board{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;background:#FFFBEB;border-radius:16px;padding:18px 10px;margin:4px 0 8px}
+.lot-brow{display:flex;align-items:center;gap:4px;flex-wrap:wrap;justify-content:center}
+.lot-brow small{width:100%;text-align:center;color:var(--gray);font-size:14px}
+.lot-board .pop.new{animation:lotPop .5s var(--ease)}
+@keyframes lotPop{0%{transform:scale(.2) rotate(-90deg);opacity:0}70%{transform:scale(1.15)}100%{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.lot-board .pop{animation:none!important}}
+.lot-note{font-size:14px;color:var(--gray);margin:8px 0 0;line-height:1.5}
+.lot-sales{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.lot-sale{background:var(--surf);border-radius:20px;padding:5px 12px;font-size:14px}
+.lot-sale.me{background:#FEF3C7}
+.lot-rule{margin-top:14px}
+.lot-rule summary,.lot-cfg summary{cursor:pointer;font-size:16px}
+.lot-ptab{width:100%;border-collapse:collapse;margin-top:10px;font-size:14px}
+.lot-ptab th,.lot-ptab td{border-bottom:1px solid var(--line);padding:6px 4px;text-align:center}
+.lot-ptab th{color:var(--gray);font-weight:normal}
+.lot-hist{border-bottom:1px dashed var(--line);padding:10px 0}
+.lot-hist:last-child{border-bottom:0}
+.lot-hist-top small{color:var(--gray)}
+.lot-hist-nums{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin:6px 0}
+.lot-hist-cnt{display:flex;flex-wrap:wrap;gap:4px}
+.lot-hist-cnt span{font-size:13px;background:var(--surf);border-radius:10px;padding:2px 8px;color:var(--gray)}
+.lot-hist-cnt span.hit{background:#DCFCE7;color:#166534}
+.lot-win{display:flex;flex-direction:column;gap:3px;margin-top:6px;font-size:14px;color:#B45309}
+.lot-ann{display:flex;flex-direction:column;gap:10px}
+.lot-ann-row small{display:block;color:var(--gray);font-size:13px}
+.lot-bar{height:8px;background:#E2E8F0;border-radius:6px;overflow:hidden;margin-top:4px}
+.lot-bar i{display:block;height:100%;background:#10B981;border-radius:6px}
+.lot-cfg summary small{color:var(--gray);font-size:13px;margin-left:6px}
+.lot-cfg-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:14px 0}
+.lot-cfg-grid label{font-size:14px;color:var(--gray);display:flex;flex-direction:column;gap:4px}
+.lot-cfg-grid span{display:flex;align-items:center;gap:4px;color:var(--dark)}
+.lot-cfg-grid input{width:100%;font-family:inherit;font-size:16px;padding:8px;border:2px solid var(--line);border-radius:10px}
+.lot-wallet{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}
+.lot-wtabs{margin-bottom:14px}
+.lot-buyers{display:flex;flex-direction:column;gap:8px}
+.lot-buyer{background:var(--surf);border-radius:12px;padding:10px 12px}
+.lot-buyer-top{display:flex;justify-content:space-between;font-size:16px}
+.lot-buyer-top span{color:#B45309}
+.lot-buyer-tk{display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:4px;font-size:13px;color:var(--gray)}

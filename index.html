@@ -1207,6 +1207,7 @@
             <div class="dt" onclick="walletTab('wt-seat',this)">🏫 우리 반 자리</div>
             <div class="dt" onclick="walletTab('wt-hof',this)">🏆 명예의 전당</div>
             <div class="dt" onclick="walletTab('wt-settle',this)">🧾 정산 명세서</div>
+            <div class="dt" onclick="walletTab('wt-lotto',this)">🎫 나의 복권</div>
           </div>
         </div>
         <!-- 📚 내 과제 현황 -->
@@ -1251,6 +1252,7 @@
         <!-- 🏆 명예의 전당 (wallet-tabs.js) -->
         <div class="tc" id="wt-hof"><div id="wt-hof-box"><div class="empty-msg">불러오는 중...</div></div></div>
         <div class="tc" id="wt-settle"><div id="wt-settle-box"><div class="empty-msg">불러오는 중...</div></div></div>
+        <div class="tc" id="wt-lotto"><div id="wt-lotto-box"><div class="empty-msg">불러오는 중...</div></div></div>
         <!-- 🏫 우리 반 자리 (seatmap.js) -->
         <div class="tc" id="wt-seat"><div class="info-box">🏫 내가 앉는 자리에는 <b>나</b> 표시가 있어요. 내 자리를 누르면 혜택을 보고, 내가 주인인 자리는 🏛️ 공공임대에 등록할 수 있어요.</div><div id="wt-seat-box"><div class="empty-msg">불러오는 중...</div></div></div>
         <!-- 📈 나의 주식 -->
@@ -1603,19 +1605,14 @@
     </div>
     <!-- 탭 2: 복권 -->
     <div id="stk-lottery" class="panel-content">
-    <div style="display:grid;grid-template-columns:1fr;gap:18px;max-width:560px;">
-      <div class="sc">
-        <div class="st"><i class="fa-solid fa-ticket" style="color:var(--yellow);"></i> 복권 구매</div>
-        <div class="info-box">🎫 <strong>당첨 확률 안내</strong><br>🥇 1등 (x10배): 0.5% | 🥈 2등 (x5배): 3% | 🥉 3등 (x2배): 10% | 😢 꽝: 86.5%</div>
-        <div class="amr"><input class="ci" id="lottery-amt" type="number" placeholder="복권 구매 금액" min="1" style="margin-bottom:0;"><span class="ul">머니</span></div>
-        <button class="sb sb-orange" style="margin-top:14px;" onclick="doLottery()"><i class="fa-solid fa-dice"></i> 복권 뽑기!</button>
-        <div id="lottery-result-box" style="display:none;" class="lottery-result">
-          <div class="lottery-emoji" id="lottery-emoji">🎫</div>
-          <div class="lottery-text" id="lottery-text">결과</div>
-          <div style="font-size:14px;color:var(--gray);margin-top:8px;" id="lottery-sub"></div>
+      <!-- 🎫 복권: 산 학생 현황 · 추첨 (lottery.js). 학생은 용돈기입장 → 🎫 나의 복권에서 직접 삼 -->
+      <div class="lot-top">
+        <div id="lot-games" class="lot-games">
+          <button type="button" class="lot-gtab act" data-g="lotto" onclick="lotGame('lotto')">🎱 로또</button>
+          <button type="button" class="lot-gtab" data-g="pension" onclick="lotGame('pension')">🎟️ 연금복권</button>
         </div>
       </div>
-    </div>
+      <div id="lot-body" class="lot-body"><div class="empty-msg">불러오는 중...</div></div>
     </div><!-- /stk-lottery -->
     </div><!-- /stk-panels -->
   </div>
@@ -2114,6 +2111,7 @@
 <script src="currency.js"></script>
 <script src="result-popup.js"></script>
 <script src="stock-market.js"></script>
+<script src="lottery.js"></script>
 <script src="wallet-tabs.js"></script>
 <script src="newsroom.js"></script>
 <script src="seatmap.js"></script>

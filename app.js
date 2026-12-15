@@ -1155,7 +1155,7 @@ var _jobTiles=[
   {name:'통계청장',icon:'fa-chart-simple',bg:'var(--cyan)',desc:'경제 활동 통계 분석',view:'view-stats-office',jobs:['통계청장']},
   {name:'도매상인',icon:'fa-box-open',bg:'var(--yellow)',desc:'매점 물품 및 수익 관리',view:'view-wholesale',jobs:['도매상인']},
   {name:'경찰서장',icon:'fa-shield',bg:'var(--slate)',desc:'벌금 부과 및 치안 관리',view:'view-police',jobs:['경찰서장']},
-  {name:'증권회사',icon:'fa-arrow-trend-up',bg:'var(--purple)',desc:'복권 구매 및 투자',view:'view-stock',jobs:['증권회사']}
+  {name:'증권회사',icon:'fa-arrow-trend-up',bg:'var(--purple)',desc:'투자 및 복권 추첨',view:'view-stock',jobs:['증권회사']}
 ];
 
 function renderStudentTiles(){

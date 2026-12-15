@@ -6740,3 +6740,276 @@ function updateWholesaleItemInfo(classCode, studentNo, rowNo, name, price, desc,
     return { success: true, msg: '"' + nm + '" 상품을 저장했어요.' };
   } catch (e) { return { success: false, msg: e.message }; }
 }
+
+
+// ==========================================
+// [🎫 복권] 증권회사 → 🎫 복권 탭 (lottery.js) — 회차제 복권 2가지
+//  🎱 로또: 1~20 중 6개. 선생님이 공을 하나씩 6개 뽑음. 6개 1등 · 5개 2등 · 4개 3등 · 3개 4등
+//  🎟️ 연금복권: 대한민국 연금복권720+ 방식. 조(1~5) + 여섯 자리 숫자, 보너스 여섯 자리
+//     1등 조+6자리 / 2등 6자리(조 다름) / 보너스 6자리 / 3등 끝 5자리 … 7등 끝 1자리
+//     1등·2등·보너스는 '연금': 매주 정한 금액을 정한 횟수만큼 (첫 회는 추첨할 때, 다음은 매주 월요일부터)
+//  - 학생이 용돈기입장 → 🎫 나의 복권에서 직접 삼. 증권회사(직원·선생님)는 산 학생 현황을 보고 추첨함.
+//    추첨이 시작되면 그 회차 판매 마감, 다 뽑으면 자동 정산 후 다음 회차
+//  - 판매 금액은 국고 수입, 당첨금·연금은 국고 지출. 학생 거래 기록 구분은 '복권'(산 돈은 정산의 인정 소비)
+//  - 구매 금액·당첨 금액·1인 최대 장수는 선생님이 정함(setLotteryConfig). 이미 시작한 연금은 그때 금액 그대로
+//  - 저장: 시트 Lottery [학급코드, JSON {cfg:{lotto,pension}, lotto:{round,tickets,draw,hist}, pension:{…}, ann:[연금]}]
+// ==========================================
+var LOT_DEFAULT = {
+  lotto: { price: 100, maxPer: 5, p1: 20000, p2: 3000, p3: 500, p4: 100 },
+  pension: { price: 100, maxPer: 5, p1Each: 1000, p1Times: 20, p2Each: 300, p2Times: 10, bEach: 300, bTimes: 10, p3: 3000, p4: 1000, p5: 500, p6: 200, p7: 100 }
+};
+var LOT_NAME = { lotto: '로또', pension: '연금복권' };
+
+function _lotSheet(ss) {
+  var sh = ss.getSheetByName('Lottery');
+  if (!sh) { sh = ss.insertSheet('Lottery'); sh.appendRow(['학급코드', '복권JSON']); }
+  return sh;
+}
+function _lotCfg(c) {
+  var o = {}; c = c || {};
+  ['lotto', 'pension'].forEach(function (g) {
+    var src = c[g] || {}; o[g] = {};
+    Object.keys(LOT_DEFAULT[g]).forEach(function (k) { var v = Number(src[k]); o[g][k] = src[k] !== '' && src[k] != null && isFinite(v) ? v : LOT_DEFAULT[g][k]; });
+  });
+  return o;
+}
+function _lotLoad(ss, cc) {
+  var d = _lotSheet(ss).getDataRange().getValues(), o = null;
+  for (var i = 1; i < d.length; i++) if (cleanText(d[i][0]) === cc) { try { o = JSON.parse(String(d[i][1] || '{}')); } catch (e) {} break; }
+  o = o || {};
+  o.cfg = _lotCfg(o.cfg);
+  ['lotto', 'pension'].forEach(function (g) { var x = o[g] = o[g] || {}; x.round = x.round || 1; x.tickets = x.tickets || []; x.draw = x.draw || null; x.hist = x.hist || []; });
+  o.ann = o.ann || [];
+  return o;
+}
+function _lotSave(ss, cc, o) {
+  var sh = _lotSheet(ss), d = sh.getDataRange().getValues(), json = JSON.stringify(o);
+  for (var i = 1; i < d.length; i++) if (cleanText(d[i][0]) === cc) { sh.getRange(i + 1, 2).setValue(json); return; }
+  sh.appendRow([cc, json]);
+}
+// 학생 카드 읽고 바꾸기 (메모리에서 계산하고 바뀐 칸만 적음)
+function _lotStudents(ss, cc) {
+  var sh = getOrCreateStudentsSheet(ss), d = sh.getDataRange().getValues(), by = {};
+  for (var i = 1; i < d.length; i++) if (cleanText(d[i][0]) === cc) by[cleanText(String(d[i][1]))] = { row: i + 1, card: Number(d[i][4]) || 0, name: String(d[i][2] || ''), job: String(d[i][3] || '') };
+  return { sh: sh, by: by, add: function (sno, amt) { var s = by[sno]; if (!s) return null; s.card += amt; sh.getRange(s.row, 5).setValue(s.card); return s.card; } };
+}
+function _lotWeeksSince(start) { return Math.max(0, Math.round((Date.parse(_msThis(false) + 'T00:00:00Z') - Date.parse(start + 'T00:00:00Z')) / 604800000)); }
+
+// 연금: 이번 주까지 받을 횟수만큼 밀린 것을 줌. 바뀌었으면 true
+function _lotPayAnnuities(ss, cc, o) {
+  var stu = null, tr = getOrCreateTransSheet(ss), today = getTodayStr(), total = 0, cnt = 0;
+  o.ann.forEach(function (a) {
+    var due = Math.min(a.times, _lotWeeksSince(a.start) + 1);
+    while (a.paid < due) {
+      stu = stu || _lotStudents(ss, cc);
+      var nc = stu.add(a.sno, a.each);
+      if (nc == null) return;   // 학생이 없어졌으면 멈춤(다시 생기면 이어서 줌)
+      a.paid++; total += a.each; cnt++;
+      tr.appendRow([today, cc, a.sno, '[연금복권] ' + a.round + '회 ' + a.label + ' 연금 (' + a.paid + '/' + a.times + '회)', a.each, '', nc, '복권']);
+    }
+  });
+  if (!cnt) return false;
+  getOrCreateTreasurySheet(ss).appendRow([cc, today, '[연금복권] 연금 지급 (' + cnt + '건)', '지출', total, '승인', '', today]);
+  o.ann = o.ann.filter(function (a) { return a.paid < a.times || Date.now() - (a.at || 0) < 60 * 86400000; });
+  try { CacheService.getScriptCache().removeAll(['students_' + cc]); } catch (ce) {}
+  return true;
+}
+
+function _lotTicketText(g, t) { return g === 'lotto' ? t.nums.join(', ') : t.jo + '조 ' + t.num; }
+// 연금복권 등수: 1·2·3…7, 'b'(보너스), 0(꽝). 값이 큰 쪽 하나만
+function _lotPensionRank(t, d, c) {
+  var r = 0;
+  if (t.num === d.num) r = t.jo === d.jo ? 1 : 2;
+  else for (var k = 5; k >= 1; k--) if (t.num.slice(6 - k) === d.num.slice(6 - k)) { r = 8 - k; break; }
+  if (t.num === d.bonus && (r === 0 || r >= 3)) {
+    var lump = r ? c['p' + r] : 0;
+    if (c.bEach * c.bTimes > lump) r = 'b';
+  }
+  return r;
+}
+function _lotRankLabel(r) { return r === 'b' ? '보너스' : r + '등'; }
+
+// 추첨이 끝나면 정산: 당첨금(연금은 첫 회) 지급 → 기록 → 다음 회차
+function _lotSettle(ss, cc, o, g) {
+  var x = o[g], c = o.cfg[g], d = x.draw, today = getTodayStr(), tr = getOrCreateTransSheet(ss), stu = _lotStudents(ss, cc);
+  var counts = {}, paid = 0, winN = 0, saved = [];
+  x.tickets.forEach(function (t) {
+    var r = 0, prize = 0;
+    if (g === 'lotto') {
+      var m = t.nums.filter(function (n) { return d.nums.indexOf(n) >= 0; }).length;
+      r = m >= 3 ? 7 - m : 0; prize = r ? c['p' + r] : 0;
+    } else {
+      r = _lotPensionRank(t, d, c);
+      if (r === 1 || r === 2 || r === 'b') {
+        var key = r === 'b' ? 'b' : 'p' + r;
+        o.ann.push({ id: 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), sno: t.sno, round: x.round, label: _lotRankLabel(r), each: c[key + 'Each'], times: c[key + 'Times'], paid: 0, start: _msThis(false), at: Date.now() });
+      } else prize = r ? c['p' + r] : 0;
+    }
+    if (r) { counts[r] = (counts[r] || 0) + 1; winN++; }
+    if (prize > 0) {
+      var nc = stu.add(t.sno, prize);
+      if (nc != null) { paid += prize; tr.appendRow([today, cc, t.sno, '[' + LOT_NAME[g] + '] ' + x.round + '회 ' + _lotRankLabel(r) + ' 당첨 (' + _lotTicketText(g, t) + ')', prize, '', nc, '복권']); }
+    }
+    saved.push({ sno: t.sno, nums: t.nums, jo: t.jo, num: t.num, rank: r, prize: prize });
+  });
+  if (paid > 0) getOrCreateTreasurySheet(ss).appendRow([cc, today, '[복권] ' + LOT_NAME[g] + ' ' + x.round + '회 당첨금 (' + winN + '장)', '지출', paid, '승인', '', today]);
+  var h = { round: x.round, at: Date.now(), sold: x.tickets.length, counts: counts, paid: paid, tickets: saved };
+  if (g === 'lotto') h.nums = d.nums.slice(); else { h.jo = d.jo; h.num = d.num; h.bonus = d.bonus; }
+  x.hist.unshift(h); x.hist = x.hist.slice(0, 8);
+  x.round++; x.tickets = []; x.draw = null;
+  if (g === 'pension') _lotPayAnnuities(ss, cc, o);   // 연금 첫 회는 바로
+  return h;
+}
+
+function _lotPublic(o, g, names, sno, teacherView) {
+  var x = o[g], counts = {}, tk = {};
+  x.tickets.forEach(function (t) { counts[t.sno] = (counts[t.sno] || 0) + 1; (tk[t.sno] = tk[t.sno] || []).push(_lotTicketText(g, t)); });
+  return {
+    round: x.round, open: !x.draw, draw: x.draw, sold: x.tickets.length,
+    sales: Object.keys(counts).map(function (s) { var e = { sno: s, name: names[s] || '', count: counts[s] }; if (teacherView) e.tickets = tk[s]; return e; }).sort(function (a, b) { return Number(a.sno) - Number(b.sno); }),
+    mine: sno ? x.tickets.filter(function (t) { return t.sno === sno; }) : [],
+    hist: x.hist.map(function (h) {
+      var r = { round: h.round, at: h.at, sold: h.sold, counts: h.counts, paid: h.paid, nums: h.nums, jo: h.jo, num: h.num, bonus: h.bonus,
+        mine: sno ? h.tickets.filter(function (t) { return t.sno === sno; }) : [] };
+      if (teacherView) r.winners = h.tickets.filter(function (t) { return t.rank; }).map(function (t) { return { sno: t.sno, name: names[t.sno] || '', rank: t.rank, prize: t.prize, text: _lotTicketText(g, t) }; });
+      return r;
+    })
+  };
+}
+
+// 화면용: 설정 · 두 복권의 이번 회차 · 지난 결과 · (sno가 있으면) 그 학생 복권·연금. 받을 연금이 밀려 있으면 먼저 줌
+// desk=true(증권회사 화면): 산 학생별 번호 · 당첨자 이름 · 모든 연금도 줌
+function getLottery(classCode, studentNo, desk) {
+  var lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(5000);
+    var ss = SpreadsheetApp.getActiveSpreadsheet(), cc = cleanText(classCode), sno = cleanText(String(studentNo == null ? '' : studentNo)), o = _lotLoad(ss, cc);
+    if (_lotPayAnnuities(ss, cc, o)) { _lotSave(ss, cc, o); SpreadsheetApp.flush(); }
+    var names = {};
+    var sd = _lotStudents(ss, cc).by; Object.keys(sd).forEach(function (k) { names[k] = sd[k].name; });
+    var tv = desk === true;
+    return { success: true, cfg: o.cfg, lotto: _lotPublic(o, 'lotto', names, sno, tv), pension: _lotPublic(o, 'pension', names, sno, tv),
+      ann: o.ann.filter(function (a) { return tv ? true : a.sno === sno; }).map(function (a) {
+        return { sno: a.sno, name: names[a.sno] || '', round: a.round, label: a.label, each: a.each, times: a.times, paid: a.paid, next: a.paid < a.times ? _msAdd(a.start, 7 * a.paid) : '' };
+      }) };
+  } catch (e) {
+    if (String(e.message).match(/lock/i)) return { success: false, msg: '🚦 서버가 혼잡합니다. 잠시 후 다시 시도해주세요.' };
+    return { success: false, msg: e.message };
+  } finally { lock.releaseLock(); }
+}
+
+// 복권 사기: picks = 로또 [[6개 숫자]…] / 연금복권 [{jo, num:'123456'}…]. auto = 자동으로 고른 장수(기록용)
+function buyLotteryTickets(classCode, operatorNo, customerNo, game, picks, auto) {
+  var lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(5000);
+    var ss = SpreadsheetApp.getActiveSpreadsheet(), cc = cleanText(classCode), sno = cleanText(String(customerNo || ''));
+    if (game !== 'lotto' && game !== 'pension') return { success: false, msg: '복권 종류를 골라 주세요.' };
+    if (!sno) return { success: false, msg: '고객을 선택해 주세요.' };
+    if (!Array.isArray(picks) || !picks.length) return { success: false, msg: '살 복권을 한 장 이상 담아 주세요.' };
+    var o = _lotLoad(ss, cc), x = o[game], c = o.cfg[game], nm = LOT_NAME[game];
+    if (x.draw) return { success: false, msg: '🎱 ' + nm + ' ' + x.round + '회 추첨이 진행 중이라 판매가 마감됐어요. 추첨이 끝나면 다음 회차를 살 수 있어요.' };
+    var have = x.tickets.filter(function (t) { return t.sno === sno; }).length;
+    if (have + picks.length > c.maxPer) return { success: false, msg: '한 사람은 한 회차에 ' + (game === 'lotto' ? '로또를 ' : '연금복권을 ') + c.maxPer + '장까지만 살 수 있어요. (이미 ' + have + '장)' };
+    var tickets = [];
+    for (var i = 0; i < picks.length; i++) {
+      var p = picks[i];
+      if (game === 'lotto') {
+        var nums = (Array.isArray(p) ? p : []).map(Number).filter(function (n) { return n >= 1 && n <= 20 && Math.floor(n) === n; });
+        nums = nums.filter(function (n, k) { return nums.indexOf(n) === k; }).sort(function (a, b) { return a - b; });
+        if (nums.length !== 6) return { success: false, msg: (i + 1) + '번째 복권: 1~20 중 서로 다른 숫자 6개를 골라 주세요.' };
+        tickets.push({ sno: sno, nums: nums });
+      } else {
+        var jo = Number(p && p.jo), num = String((p && p.num) || '');
+        if (!(jo >= 1 && jo <= 5 && Math.floor(jo) === jo) || !/^\d{6}$/.test(num)) return { success: false, msg: (i + 1) + '번째 복권: 조(1~5)와 여섯 자리 숫자를 정해 주세요.' };
+        tickets.push({ sno: sno, jo: jo, num: num });
+      }
+    }
+    var stu = _lotStudents(ss, cc), s = stu.by[sno], cost = c.price * tickets.length;
+    if (!s) return { success: false, msg: '고객 정보를 찾을 수 없어요.' };
+    if (s.card < cost) return { success: false, msg: (s.name || sno + '번') + ' 카드 잔액이 부족해요. (' + tickets.length + '장 ' + cost.toLocaleString() + ' 머니 · 카드 ' + s.card.toLocaleString() + ' 머니)' };
+    var today = getTodayStr(), nAuto = Math.max(0, Math.min(tickets.length, parseInt(auto, 10) || 0));
+    if (cost > 0) {
+      var nc = stu.add(sno, -cost);
+      getOrCreateTransSheet(ss).appendRow([today, cc, sno, '[' + nm + '] ' + x.round + '회 ' + tickets.length + '장' + (nAuto ? ' (자동 ' + nAuto + '장)' : ''), '', cost, nc, '복권']);
+      getOrCreateTreasurySheet(ss).appendRow([cc, today, '[복권] ' + nm + ' ' + x.round + '회 판매 수익', '수입', cost, '승인', '', today]);
+    }
+    var by = cleanText(String(operatorNo || ''));
+    tickets.forEach(function (t) { t.at = Date.now(); t.by = by; x.tickets.push(t); });
+    _lotSave(ss, cc, o);
+    try { CacheService.getScriptCache().removeAll(['students_' + cc]); } catch (ce) {}
+    SpreadsheetApp.flush();
+    return { success: true, newCard: s.card, msg: '🎫 ' + (s.name || sno + '번') + ' 고객이 ' + nm + ' ' + x.round + '회를 ' + tickets.length + '장 샀어요 (' + cost.toLocaleString() + ' 머니).\n' + tickets.map(function (t) { return '· ' + _lotTicketText(game, t); }).join('\n') };
+  } catch (e) {
+    if (String(e.message).match(/lock/i)) return { success: false, msg: '🚦 서버가 혼잡합니다. 잠시 후 다시 시도해주세요.' };
+    return { success: false, msg: e.message };
+  } finally { lock.releaseLock(); }
+}
+
+// 선생님 또는 증권회사 직원: 추첨. 한 번 부를 때마다 공(숫자) 하나, all=true면 남은 것 모두. 다 뽑으면 자동 정산
+function drawLottery(classCode, game, all, byTeacher, operatorNo) {
+  var lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(5000);
+    if (game !== 'lotto' && game !== 'pension') return { success: false, msg: '복권 종류를 골라 주세요.' };
+    var ss = SpreadsheetApp.getActiveSpreadsheet(), cc = cleanText(classCode);
+    if (byTeacher !== true) {
+      var op = _lotStudents(ss, cc).by[cleanText(String(operatorNo || ''))];
+      if (!op || String(op.job).split(/\s*,\s*/).indexOf('증권회사') < 0) return { success: false, msg: '추첨은 선생님이나 증권회사 직원만 할 수 있어요.' };
+    }
+    var o = _lotLoad(ss, cc), x = o[game], round = x.round, rnd = function (n) { return Math.floor(Math.random() * n); };
+    if (!x.draw) x.draw = game === 'lotto' ? { nums: [] } : { jo: null, num: '', bonus: '' };
+    var d = x.draw, done = false, picked = [];
+    do {
+      if (game === 'lotto') {
+        var left = []; for (var n = 1; n <= 20; n++) if (d.nums.indexOf(n) < 0) left.push(n);
+        var b = left[rnd(left.length)]; d.nums.push(b); picked.push(b);
+        done = d.nums.length >= 6;
+      } else {
+        var v;
+        if (d.jo == null) { v = 1 + rnd(5); d.jo = v; }
+        else if (d.num.length < 6) { v = rnd(10); d.num += v; }
+        else { v = rnd(10); d.bonus += v; }
+        picked.push(v);
+        done = d.bonus.length >= 6;
+      }
+    } while (all === true && !done);
+    var res = null;
+    if (done) res = _lotSettle(ss, cc, o, game);
+    _lotSave(ss, cc, o);
+    try { CacheService.getScriptCache().removeAll(['students_' + cc]); } catch (ce) {}
+    SpreadsheetApp.flush();
+    var msg = '';
+    if (res) {
+      var ks = game === 'lotto' ? [1, 2, 3, 4] : [1, 2, 'b', 3, 4, 5, 6, 7];
+      msg = '🎉 ' + LOT_NAME[game] + ' ' + round + '회 추첨이 끝났어요! (' + res.sold + '장 판매)\n' +
+        (game === 'lotto' ? '당첨 번호: ' + res.nums.join(', ') : '1등: ' + res.jo + '조 ' + res.num + ' · 보너스: 각조 ' + res.bonus) + '\n' +
+        ks.map(function (k) { return _lotRankLabel(k) + ' ' + (res.counts[k] || 0) + '장'; }).join(' · ') +
+        (res.paid ? '\n당첨금 ' + res.paid.toLocaleString() + ' 머니를 국고에서 지급했어요.' : '') +
+        (game === 'pension' && (res.counts[1] || res.counts[2] || res.counts.b) ? '\n연금 당첨자는 오늘 첫 회를 받고, 매주 월요일부터 다음 회를 받아요.' : '') +
+        '\n이제 ' + (round + 1) + '회 판매가 시작돼요.';
+    }
+    return { success: true, done: done, picked: picked, draw: res ? null : x.draw, result: res ? { round: res.round, nums: res.nums, jo: res.jo, num: res.num, bonus: res.bonus, counts: res.counts, sold: res.sold, paid: res.paid } : null, msg: msg };
+  } catch (e) {
+    if (String(e.message).match(/lock/i)) return { success: false, msg: '🚦 서버가 혼잡합니다. 잠시 후 다시 시도해주세요.' };
+    return { success: false, msg: e.message };
+  } finally { lock.releaseLock(); }
+}
+
+// 선생님: 구매 금액 · 당첨 금액 · 1인 최대 장수
+function setLotteryConfig(classCode, game, cfg, byTeacher) {
+  try {
+    if (byTeacher !== true) return { success: false, msg: '복권 설정은 선생님만 바꿀 수 있어요.' };
+    if (game !== 'lotto' && game !== 'pension') return { success: false, msg: '복권 종류를 골라 주세요.' };
+    var ss = SpreadsheetApp.getActiveSpreadsheet(), cc = cleanText(classCode), o = _lotLoad(ss, cc), c = {};
+    for (var k in LOT_DEFAULT[game]) {
+      var v = Number(cfg && cfg[k]);
+      if (!isFinite(v) || v < 0 || v > 10000000 || Math.floor(v) !== v) return { success: false, msg: '금액과 횟수는 0 이상의 자연수로 적어 주세요.' };
+      c[k] = v;
+    }
+    if (c.maxPer < 1 || c.maxPer > 100) return { success: false, msg: '1인 최대 장수는 1 ~ 100장으로 적어 주세요.' };
+    if (game === 'pension' && (c.p1Times < 1 || c.p2Times < 1 || c.bTimes < 1 || c.p1Times > 200 || c.p2Times > 200 || c.bTimes > 200)) return { success: false, msg: '연금 지급 횟수는 1 ~ 200회로 적어 주세요.' };
+    o.cfg[game] = c; _lotSave(ss, cc, o); SpreadsheetApp.flush();
+    return { success: true, cfg: o.cfg, msg: '🎫 ' + LOT_NAME[game] + ' 설정을 저장했어요.' + (game === 'pension' ? '\n이미 받고 있는 연금은 당첨될 때 금액 그대로예요.' : '') };
+  } catch (e) { return { success: false, msg: e.message }; }
+}

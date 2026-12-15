@@ -18,6 +18,7 @@
     el.classList.add('act');
     $(panelId).classList.add('act');
     if (panelId === 'stk-market') stkRefresh(true);
+    if (panelId === 'stk-lottery' && window.lotInit) lotInit();
   };
 
   // 증권회사 화면을 열 때 (app.js openStudentPanel 에서 부름)
