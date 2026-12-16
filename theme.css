@@ -1687,3 +1687,25 @@ body:has(#view-master-dashboard.active) ::-webkit-scrollbar-thumb{ border-color:
 .lot-buyer-top{display:flex;justify-content:space-between;font-size:16px}
 .lot-buyer-top span{color:#B45309}
 .lot-buyer-tk{display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:4px;font-size:13px;color:var(--gray)}
+/* 최종 당첨 번호 */
+.lot-last{background:#FEF3C7;border:3px solid #F59E0B;border-radius:16px;padding:14px 10px;margin:4px 0 12px;text-align:center}
+.lot-last-t{font-size:20px;color:#92400E;margin-bottom:10px}
+.lot-flb{font-size:16px;color:#92400E;margin:10px 0 6px;text-align:center}
+.lot-fnums{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;align-items:center}
+.lot-final{width:min(760px,94vw);max-height:92vh;overflow:auto;margin:auto;border:6px solid #F59E0B;border-radius:28px;background:#FFFBEB;color:var(--dark);padding:28px 22px;text-align:center;font-family:inherit}
+.lot-final[open]{animation:lotFinal .45s var(--ease)}
+.lot-final::backdrop{background:rgba(15,23,42,.6)}
+.lot-final-t{font-size:clamp(24px,4.5vw,36px);color:#92400E;margin-bottom:18px}
+.lot-final .lot-flb{font-size:clamp(18px,3vw,24px);margin-top:18px}
+.lot-final .lot-fnums{gap:clamp(4px,1.2vw,12px);flex-wrap:nowrap}
+.lot-ball.huge{width:clamp(42px,12vw,92px);height:clamp(42px,12vw,92px);font-size:clamp(20px,6vw,44px);box-shadow:inset -5px -8px 0 rgba(0,0,0,.12)}
+.lot-digit.huge{width:clamp(34px,10vw,74px);height:clamp(46px,13vw,92px);font-size:clamp(24px,7vw,54px);border:3px solid #F59E0B;color:#92400E;border-radius:14px}
+.lot-jo.huge{height:clamp(46px,13vw,92px);font-size:clamp(17px,4.5vw,34px);padding:0 clamp(5px,1.6vw,16px);margin:0;border-radius:14px;white-space:nowrap}
+.lot-final .lot-hist-cnt{justify-content:center;margin:22px 0 12px;gap:6px}
+.lot-final .lot-hist-cnt span{font-size:17px;padding:5px 12px}
+.lot-final-w{max-height:200px;overflow:auto;background:#fff;border-radius:16px;padding:12px;font-size:19px;line-height:1.7}
+.lot-final-w span{color:#B45309}
+.lot-final-n{font-size:19px;color:var(--gray)}
+.lot-final .sb{margin-top:18px;font-size:20px}
+@keyframes lotFinal{from{transform:scale(.85);opacity:0}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.lot-final[open]{animation:none}}

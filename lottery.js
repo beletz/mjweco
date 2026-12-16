@@ -29,16 +29,16 @@
   // mode: 'desk'(증권회사: 산 학생 현황 · 추첨 · 설정) | 'wallet'(용돈기입장 → 🎫 나의 복권: 직접 사기 · 내 결과)
   var mode = 'desk', boxId = 'lot-body', who = '';
   var canDraw = function () { return teacher() || (typeof hasJob === 'function' && typeof _myJob !== 'undefined' && hasJob(_myJob, '증권회사')); };
-  function load() {
+  function load(done) {
     if (!cc()) return;
     var box = $(boxId);
     google.script.run.withSuccessHandler(function (r) {
-      if (!r || !r.success) { if (box) box.innerHTML = '<div class="empty-msg">복권 정보를 불러오지 못했어요. ' + esc(r && r.msg) + '</div>'; return; }
-      info = r; render();
-    }).withFailureHandler(function (e) { if (box) box.innerHTML = '<div class="empty-msg">불러오지 못했어요: ' + esc(e.message) + '</div>'; })
+      if (!r || !r.success) { if (box) box.innerHTML = '<div class="empty-msg">복권 정보를 불러오지 못했어요. ' + esc(r && r.msg) + '</div>'; if (done) done(); return; }
+      info = r; render(); if (done) done();
+    }).withFailureHandler(function (e) { if (done) done(); if (box) box.innerHTML = '<div class="empty-msg">불러오지 못했어요: ' + esc(e.message) + '</div>'; })
       .getLottery(cc(), mode === 'wallet' ? who : '', mode === 'desk');
   }
-  window.lotLoad = load;
+  window.lotLoad = function () { load(); };
   // 증권회사 → 🎫 복권 탭을 열 때 (stock-market.js stockTab)
   window.lotInit = function () { mode = 'desk'; boxId = 'lot-body'; who = ''; info = null; load(); };
   // 용돈기입장 → 🎫 나의 복권 탭을 열 때 (wallet-tabs.js)
@@ -77,6 +77,33 @@
     var jo = d && d.jo != null ? '<span class="lot-jo big pop">' + d.jo + '조</span>' : '<span class="lot-jo big empty">?조</span>';
     var row = function (s) { var h = ''; for (var i = 0; i < 6; i++) h += s && s[i] != null ? digit(s[i], 'big pop') : '<span class="lot-digit big empty">?</span>'; return h; };
     return '<div class="lot-board"><div class="lot-brow"><small>1등 번호</small>' + jo + row(d && d.num) + '</div><div class="lot-brow"><small>보너스</small><span class="lot-jo big">각조</span>' + row(d && d.bonus) + '</div></div>';
+  }
+
+  // 최종 당첨 번호 (로또는 작은 수부터). big=true면 추첨 직후 큰 화면용
+  function finalNums(g, r, big) {
+    var k = big ? 'huge' : 'big';
+    if (g === 'lotto') return '<div class="lot-fnums">' + r.nums.slice().sort(function (a, b) { return a - b; }).map(function (n) { return ball(n, k); }).join('') + '</div>';
+    var row = function (lb, jo, num) { return '<div class="lot-flb">' + lb + '</div><div class="lot-fnums"><span class="lot-jo ' + k + '">' + jo + '</span>' + String(num).split('').map(function (d) { return digit(d, k); }).join('') + '</div>'; };
+    return row('🥇 1등 번호', r.jo + '조', r.num) + row('🎁 보너스 번호', '각조', r.bonus);
+  }
+  // 화면에 계속 남는 지난 회차 당첨 번호 (추첨 중에는 숨김)
+  function lastHtml(g, x) {
+    var r = x.hist[0]; if (x.draw || !r) return '';
+    return '<div class="lot-last"><div class="lot-last-t">🏆 ' + r.round + '회 최종 당첨 번호</div>' + finalNums(g, r, false) + '</div>';
+  }
+  // 추첨이 끝나면 뜨는 큰 화면. 직접 닫을 때까지 남음
+  function showFinal(g, r) {
+    var h = info && info[g] && info[g].hist.filter(function (y) { return y.round === r.round; })[0], wins = (h && h.winners) || [];
+    var ks = g === 'lotto' ? [1, 2, 3, 4] : [1, 2, 'b', 3, 4, 5, 6, 7];
+    var d = document.createElement('dialog'); d.className = 'lot-final'; d.setAttribute('aria-label', '최종 당첨 번호');
+    d.innerHTML = '<div class="lot-final-t">🎉 ' + NAME[g] + ' ' + r.round + '회 최종 당첨 번호</div>' + finalNums(g, r, true) +
+      '<div class="lot-hist-cnt">' + ks.map(function (k) { return '<span' + (r.counts[k] ? ' class="hit"' : '') + '>' + rankLb(k) + ' ' + (r.counts[k] || 0) + '장</span>'; }).join('') + '</div>' +
+      (wins.length ? '<div class="lot-final-w">' + wins.map(function (w) { return '<div>🎊 <b>' + rankLb(w.rank) + '</b> ' + esc(w.sno) + '번 ' + esc(w.name) + ' <span>' + (w.prize ? won(w.prize) : '연금') + '</span></div>'; }).join('') + '</div>'
+        : '<div class="lot-final-n">' + (Object.keys(r.counts).length ? '당첨금을 지급했어요.' : '이번 회차는 당첨자가 없어요.') + '</div>') +
+      '<button type="button" class="sb sb-orange">확인</button>';
+    d.querySelector('button').onclick = function () { d.close(); d.remove(); };
+    d.addEventListener('close', function () { d.remove(); });
+    document.body.appendChild(d); d.showModal();
   }
 
   function render() {
@@ -119,7 +146,7 @@
     h += ruleHtml(game, c) + '</div>';
     // 이번 회차 내 복권 + 추첨 상황
     h += '<div class="sc lot-card"><div class="st">🎫 ' + x.round + '회 내 복권 <span class="pill">' + (x.open ? '판매 중' : '추첨 중') + '</span></div>';
-    if (x.draw) h += drawBoard(game, x.draw);
+    h += x.draw ? drawBoard(game, x.draw) : lastHtml(game, x);
     h += x.mine.length ? '<div class="lot-cart">' + x.mine.map(function (t) { return '<div class="lot-tk">' + tText(game, t) + '</div>'; }).join('') + '</div>' : '<div class="empty-msg" style="padding:10px;">이번 회차에 산 복권이 없어요.</div>';
     var mineHist = x.hist.filter(function (hh) { return hh.mine.length; });
     h += '<div class="lot-cart-title">📜 내 지난 결과</div>' + (mineHist.length ? histHtml(game, mineHist, false) : '<div class="empty-msg" style="padding:10px;">아직 결과가 없어요.</div>');
@@ -131,7 +158,7 @@
   function deskHtml() {
     var x = info[game], c = info.cfg[game], h = '';
     h += '<div class="sc lot-card"><div class="st">🎰 ' + NAME[game] + ' ' + x.round + '회 ' + (x.open ? '판매 중' : '추첨 중') + ' <span class="pill">' + x.sales.length + '명 · ' + x.sold + '장 · ' + won(x.sold * c.price) + '</span></div>';
-    h += drawBoard(game, x.draw);
+    h += lastHtml(game, x) + drawBoard(game, x.draw);
     if (canDraw()) {
       h += '<div class="lot-btns"><button type="button" class="sb sb-orange" onclick="lotDraw(false)">' + (game === 'lotto' ? '🎱 공 하나 뽑기' : '🎲 숫자 하나 뽑기') + '</button>' +
         '<button type="button" class="btn btn-outline" onclick="lotDraw(true)">⏩ 남은 것 한 번에</button></div>' +
@@ -221,15 +248,16 @@
   };
   window.lotDraw = async function (all) {
     if (busy) return;
-    var x = info[game]; busy = true;
+    var g = game, x = info[g]; busy = true;
     if (!x.draw && !await uiConfirm('🎰 ' + NAME[game] + ' ' + x.round + '회 추첨을 시작할까요?\n\n팔린 복권 ' + x.sold + '장\n추첨을 시작하면 이번 회차 판매가 마감돼요.')) { busy = false; return; }
     if (all && !await uiConfirm('남은 번호를 한 번에 모두 뽑을까요?\n마지막 번호가 나오면 바로 당첨금을 줘요.')) { busy = false; return; }
     google.script.run.withSuccessHandler(function (r) {
-      busy = false;
-      if (!r || !r.success) return alert((r && r.msg) || '뽑지 못했어요.');
-      if (r.done) { load(); setTimeout(function () { alert(r.msg); }, 400); return; }
-      x.draw = r.draw; x.open = false; justDrew = !all; render();
-    }).withFailureHandler(function (e) { busy = false; fail(e); }).drawLottery(cc(), game, all === true, teacher(), me());
+      if (!r || !r.success) { busy = false; return alert((r && r.msg) || '뽑지 못했어요.'); }
+      x.draw = r.done ? r.result : r.draw; x.open = false; justDrew = !all; render();
+      if (!r.done) { busy = false; return; }
+      // 마지막 번호까지 다 찬 번호판을 잠깐 보여 준 뒤 큰 결과 화면
+      setTimeout(function () { load(function () { busy = false; showFinal(g, r.result); }); }, 1300);
+    }).withFailureHandler(function (e) { busy = false; fail(e); }).drawLottery(cc(), g, all === true, teacher(), me());
   };
   window.lotCfgSave = function () {
     var o = {}; CFG[game].forEach(function (f) { o[f[0]] = Number(($('lot-c-' + f[0]) || {}).value); });
