@@ -1712,3 +1712,18 @@ body:has(#view-master-dashboard.active) ::-webkit-scrollbar-thumb{ border-color:
 .lot-final .sb{margin-top:18px;font-size:20px}
 @keyframes lotFinal{from{transform:scale(.85);opacity:0}to{transform:none;opacity:1}}
 @media (prefers-reduced-motion:reduce){.lot-final[open]{animation:none}}
+
+/* 휴대폰: 옆으로 넘치던 칸을 아래로 쌓음 (#76) */
+@media (max-width:760px){
+  body [style*="columns:340px 1fr"],body [style*="columns: 340px 1fr"],body [style*="columns:380px 1fr"],body [style*="columns: 380px 1fr"]{grid-template-columns:minmax(0,1fr) !important}
+  #view-bank [style*="columns:1fr 1fr"],#view-bank [style*="columns: 1fr 1fr"],#salary-table-grid{grid-template-columns:minmax(0,1fr) !important}
+  body [style*="columns:repeat(3,1fr)"]:not(#salary-table-grid),body [style*="columns: repeat(3, 1fr)"]:not(#salary-table-grid),body [style*="columns:repeat(4,1fr)"],body [style*="columns: repeat(4, 1fr)"],body [style*="columns:repeat(5,1fr)"],body [style*="columns: repeat(5, 1fr)"]{grid-template-columns:repeat(2,minmax(0,1fr)) !important}
+  body [style*="display:grid"]>*,body [style*="display: grid"]>*{min-width:0}
+  .mh-top,.mh-top>div{flex-wrap:wrap}
+  .md-panel>[style*="width:fit-content"],.md-panel>[style*="width: fit-content"],.sc>.st{flex-wrap:wrap}
+  .sc>.st>div{flex-wrap:wrap}
+  .bank-dashboard-container{flex-direction:column;align-items:stretch}
+  .bank-list-panel,.bank-form-panel{flex:none;min-width:0;max-width:100%}
+  .bank-list-panel>div{flex-wrap:wrap}
+  .sc [style*="color:#92400E"]{overflow-wrap:anywhere}
+}

@@ -29,6 +29,21 @@ function getTodayStr() {
   return Utilities.formatDate(d, Session.getScriptTimeZone(), 'yyyy-MM-dd');
 }
 
+// ── 목록의 줄이 그사이 바뀌었는지 확인 ──
+// 목록을 줄 때 그 줄의 지문(chk)도 함께 주고, 고치거나 지울 때 돌려받아 비교함.
+// 다른 사람이 먼저 지워 줄 번호가 밀렸거나 같은 것을 두 번 눌렀으면 엉뚱한 줄을 건드리지 않고 거절
+var ROW_MOVED_MSG = '그사이 목록이 바뀌었어요. 새로고침한 뒤 다시 해 주세요.';
+function _rowChk(row) {
+  var r = row.slice(0); while (r.length && r[r.length - 1] === '') r.pop();
+  var s = JSON.stringify(r), h = 5381;
+  for (var i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0;
+  return 'k' + h.toString(36) + '_' + s.length;
+}
+function _rowMoved(row, chk) { return chk !== undefined && chk !== null && chk !== '' && String(chk) !== _rowChk(row); }
+// 시트는 '0301'을 301로 저장하므로 숫자 글자는 숫자로 비교
+function _sameCode(a, b) { return a === b || (/^\d+$/.test(a) && /^\d+$/.test(b) && Number(a) === Number(b)); }
+function _normNo(v) { var s = cleanText(String(v == null ? '' : v)); return /^\d+$/.test(s) ? String(Number(s)) : s; }
+
 // ============================================================
 // 캐시 헬퍼 (CacheService로 반복 시트 읽기 방지)
 // ============================================================
@@ -191,7 +206,8 @@ function addStudent(classCode, studentNo, name, job) {
     var ss = SpreadsheetApp.getActiveSpreadsheet();
     var sheet = getOrCreateStudentsSheet(ss);
     var data = sheet.getDataRange().getValues();
-    var cc = cleanText(classCode), sno = cleanText(String(studentNo));
+    var cc = cleanText(classCode), sno = _normNo(studentNo);
+    if (!sno) return { success: false, msg: "학생번호를 적어 주세요." };
     for (var i = 1; i < data.length; i++) {
       if (cleanText(data[i][0]) === cc && cleanText(String(data[i][1])) === sno)
         return { success: false, msg: "이미 존재하는 학생번호입니다." };
@@ -308,11 +324,11 @@ function loginStudent(classCode, studentNo, studentCode) {
     var sheet = getOrCreateStudentsSheet(ss);
     var data = sheet.getDataRange().getValues();
     var cc  = cleanText(classCode);
-    var sno = cleanText(String(studentNo));
+    var sno = _normNo(studentNo);
     var sc  = cleanText(studentCode).toUpperCase();
     for (var i = 1; i < data.length; i++) {
       if (cleanText(data[i][0])===cc && cleanText(String(data[i][1]))===sno) {
-        if (cleanText(String(data[i][7]||'')).toUpperCase() !== sc)
+        if (!sc || !_sameCode(cleanText(String(data[i][7]||'')).toUpperCase(), sc))
           return { success: false, msg: "학생 코드가 올바르지 않습니다." };
         return {
           success:   true,
@@ -354,6 +370,7 @@ function getTransactions(classCode, studentNo) {
       if (cleanText(data[i][1])===cc && cleanText(String(data[i][2]))===sno) {
         list.push({
           rowNo:   i,
+          chk:     _rowChk(data[i]),
           date:    data[i][0],
           memo:    data[i][3],
           income:  data[i][4]||'',
@@ -566,7 +583,7 @@ function createDepositByBanker(classCode, studentNo, weeks, amount, finalRate, s
 
 // ── 예금 기록 수정 (은행청장: 이자율 + 만기일 변경) ──
 // byTeacher=true(교사)만 수정 가능 (만기일을 앞당겨 중도 해지 신용점수 하락을 피하지 못하게)
-function editDepositByBanker(classCode, rowNo, newRate, newExpireDate, byTeacher) {
+function editDepositByBanker(classCode, rowNo, newRate, newExpireDate, byTeacher, chk) {
   try {
     if (byTeacher !== true) return { success: false, msg: "예금 수정은 선생님만 할 수 있어요." };
     var ss       = SpreadsheetApp.getActiveSpreadsheet();
@@ -579,6 +596,7 @@ function editDepositByBanker(classCode, rowNo, newRate, newExpireDate, byTeacher
       return { success: false, msg: "해당 예금 기록을 찾을 수 없습니다." };
     if(cleanText(depData[rn][0]) !== cc)
       return { success: false, msg: "접근 권한이 없습니다." };
+    if (_rowMoved(depData[rn], chk)) return { success: false, msg: ROW_MOVED_MSG };
 
     // Deposits: col5=이자율, col7=만기일 (1-indexed)
     depSheet.getRange(rn + 1, 5).setValue(parseFloat(newRate) || 0);
@@ -590,7 +608,7 @@ function editDepositByBanker(classCode, rowNo, newRate, newExpireDate, byTeacher
 
 // ── 예금 기록 삭제 (은행청장) ──
 // byTeacher=true(교사)만 진행 중인 예금을 삭제할 수 있음 (중도 해지 신용점수 하락을 삭제로 피하지 못하게)
-function deleteDepositByBanker(classCode, rowNo, byTeacher) {
+function deleteDepositByBanker(classCode, rowNo, byTeacher, chk) {
   try {
     var ss       = SpreadsheetApp.getActiveSpreadsheet();
     var depSheet = getOrCreateDepositsSheet(ss);
@@ -602,6 +620,7 @@ function deleteDepositByBanker(classCode, rowNo, byTeacher) {
       return { success: false, msg: "해당 예금 기록을 찾을 수 없습니다." };
     if(cleanText(depData[rn][0]) !== cc)
       return { success: false, msg: "접근 권한이 없습니다." };
+    if (_rowMoved(depData[rn], chk)) return { success: false, msg: ROW_MOVED_MSG };
 
     if (cleanText(depData[rn][7]) === '활성' && byTeacher !== true)
       return { success: false, msg: "진행 중인 예금은 선생님만 삭제할 수 있어요. 해지하려면 중도 해지를 눌러 주세요. 잘못 만든 예금이면 선생님께 말씀드려 주세요." };
@@ -679,7 +698,7 @@ function repairBankBalances(classCode, apply) {
 }
 
 // ── 은행청장: 만기 지급 처리 ──
-function redeemDepositByBanker(classCode, studentNo, depositRowNo) {
+function redeemDepositByBanker(classCode, studentNo, depositRowNo, chk) {
   try {
     var ss       = SpreadsheetApp.getActiveSpreadsheet();
     var stuSheet = getOrCreateStudentsSheet(ss);
@@ -695,8 +714,10 @@ function redeemDepositByBanker(classCode, studentNo, depositRowNo) {
       return { success: false, msg: '예금 기록을 찾을 수 없습니다.' };
 
     var rowData = depData[depRowIdx - 1];
+    if (_rowMoved(rowData, chk) || cleanText(String(rowData[1])) !== sno || cleanText(rowData[0]) !== cc) return { success: false, msg: ROW_MOVED_MSG };
     if (cleanText(rowData[7]) !== '활성')
       return { success: false, msg: '이미 처리된 예금입니다.' };
+    if (_msYmd(rowData[6]) > getTodayStr()) return { success: false, msg: '아직 만기일이 아니에요. (만기일 ' + _msYmd(rowData[6]) + ')' };
 
     var principal = Number(rowData[3]) || 0;
     var rate      = Number(rowData[4]) || 0;
@@ -751,7 +772,7 @@ function redeemDepositByBanker(classCode, studentNo, depositRowNo) {
 }
 
 // ── 은행청장: 중도 해지 처리 ──
-function cancelDepositByBanker(classCode, studentNo, depositRowNo) {
+function cancelDepositByBanker(classCode, studentNo, depositRowNo, chk) {
   try {
     var ss       = SpreadsheetApp.getActiveSpreadsheet();
     var stuSheet = getOrCreateStudentsSheet(ss);
@@ -767,6 +788,7 @@ function cancelDepositByBanker(classCode, studentNo, depositRowNo) {
       return { success: false, msg: "예금 기록을 찾을 수 없습니다." };
  
     var rowData   = depData[depRowIdx - 1];
+    if (_rowMoved(rowData, chk) || cleanText(String(rowData[1])) !== sno || cleanText(rowData[0]) !== cc) return { success: false, msg: ROW_MOVED_MSG };
     if (cleanText(rowData[7]) !== '활성')
       return { success: false, msg: "이미 처리된 예금입니다." };
  
@@ -851,6 +873,7 @@ function getAllDeposits(classCode) {
         var sno = String(depData[j][1]);
         list.push({
   rowNo:      j,
+  chk:        _rowChk(depData[j]),
   studentNo:  sno,
   name:       nameMap[sno] || '',
   type:       String(depData[j][2] || ''),
@@ -950,8 +973,10 @@ function redeemDeposit(classCode, studentNo, depositIdx) {
     var depRowIdx = -1, principal = 0, rate = 0, wkLabel = '';
     var rowNum = 0;
     for (var j = 1; j < depData.length; j++) {
-      if (cleanText(depData[j][0])===cc && cleanText(String(depData[j][1]))===sno && cleanText(depData[j][7])==='활성') {
+      if (cleanText(depData[j][0])===cc && cleanText(String(depData[j][1]))===sno) {   // 번호는 getMyDeposits의 idx와 똑같이 셈 (끝난 예금도 포함)
         if (rowNum === parseInt(depositIdx)) {
+          if (cleanText(depData[j][7]) !== '활성') return { success: false, msg: '이미 처리된 예금입니다.' };
+          if (_msYmd(depData[j][6]) > getTodayStr()) return { success: false, msg: '아직 만기일이 아니에요. (만기일 ' + _msYmd(depData[j][6]) + ')' };
           depRowIdx = j+1;
           principal = Number(depData[j][3])||0;
           rate      = Number(depData[j][4])||0;
@@ -1004,6 +1029,7 @@ function redeemDeposit(classCode, studentNo, depositIdx) {
 // ==========================================
 function adjustCredit(classCode, studentNo, delta, reason) {
   try {
+    if (isNaN(parseInt(delta))) return { success: false, msg: '점수를 숫자로 적어 주세요.' };
     var ss = SpreadsheetApp.getActiveSpreadsheet();
     var stuSheet = getOrCreateStudentsSheet(ss);
     var data = stuSheet.getDataRange().getValues();
@@ -1025,6 +1051,7 @@ function adjustCredit(classCode, studentNo, delta, reason) {
 // ── 신용점수 일괄 조정 ──
 function adjustCreditBulk(classCode, delta, reason) {
   try {
+    if (isNaN(parseInt(delta))) return { success: false, msg: '점수를 숫자로 적어 주세요.' };
     var ss = SpreadsheetApp.getActiveSpreadsheet();
     var stuSheet = getOrCreateStudentsSheet(ss);
     var data = stuSheet.getDataRange().getValues();
@@ -1120,7 +1147,7 @@ function getTreasuryStatus(classCode) {
       var dateStr = dateVal instanceof Date ? Utilities.formatDate(dateVal, Session.getScriptTimeZone(), 'yyyy-MM-dd') : String(dateVal || '');
       var procVal = data[i][7];
       var procStr = procVal instanceof Date ? Utilities.formatDate(procVal, Session.getScriptTimeZone(), 'yyyy-MM-dd') : String(procVal || '');
-      list.push({ rowNo: i, date: dateStr, memo: String(data[i][2]||''), type: type, amount: amount, status: status, registeredBy: String(data[i][6]||''), processedAt: procStr });
+      list.push({ rowNo: i, chk: _rowChk(data[i]), date: dateStr, memo: String(data[i][2]||''), type: type, amount: amount, status: status, registeredBy: String(data[i][6]||''), processedAt: procStr });
     }
     list.reverse();
     return { success: true, list: list, balance: balance, totalIncome: totalIncome, totalExpense: totalExpense, pendingCount: pendingCount };
@@ -1142,7 +1169,7 @@ function addTreasuryRecord(classCode, studentNo, date, memo, type, amount) {
 }
 
 // byTeacher=true(교사·마스터 계정)이면 승인된 기록도 수정 가능. 교사가 고친 기록은 승인 상태를 그대로 유지
-function editTreasuryRecord(classCode, rowNo, date, memo, type, amount, byTeacher) {
+function editTreasuryRecord(classCode, rowNo, date, memo, type, amount, byTeacher, chk) {
   try {
     var ss = SpreadsheetApp.getActiveSpreadsheet();
     var sheet = getOrCreateTreasurySheet(ss);
@@ -1151,6 +1178,7 @@ function editTreasuryRecord(classCode, rowNo, date, memo, type, amount, byTeache
     var teacher = byTeacher === true;
     if (rn<1||rn>=data.length) return { success: false, msg: "기록을 찾을 수 없습니다." };
     if (cleanText(data[rn][0])!==cc) return { success: false, msg: "접근 권한이 없습니다." };
+    if (_rowMoved(data[rn], chk)) return { success: false, msg: ROW_MOVED_MSG };
     if (String(data[rn][5])==='승인' && !teacher) return { success: false, msg: "승인된 기록은 선생님만 수정할 수 있습니다." };
     var amt = parseInt(amount);
     if (isNaN(amt)||amt<=0) return { success: false, msg: "금액을 올바르게 입력해 주세요." };
@@ -1170,7 +1198,7 @@ function editTreasuryRecord(classCode, rowNo, date, memo, type, amount, byTeache
   } catch(e) { return { success: false, msg: e.message }; }
 }
 
-function deleteTreasuryRecord(classCode, rowNo, byTeacher) {
+function deleteTreasuryRecord(classCode, rowNo, byTeacher, chk) {
   try {
     var ss = SpreadsheetApp.getActiveSpreadsheet();
     var sheet = getOrCreateTreasurySheet(ss);
@@ -1178,6 +1206,7 @@ function deleteTreasuryRecord(classCode, rowNo, byTeacher) {
     var cc = cleanText(classCode), rn = parseInt(rowNo);
     if (rn<1||rn>=data.length) return { success: false, msg: "기록을 찾을 수 없습니다." };
     if (cleanText(data[rn][0])!==cc) return { success: false, msg: "접근 권한이 없습니다." };
+    if (_rowMoved(data[rn], chk)) return { success: false, msg: ROW_MOVED_MSG };
     if (String(data[rn][5])==='승인' && byTeacher !== true) return { success: false, msg: "승인된 기록은 선생님만 삭제할 수 있습니다." };
     sheet.deleteRow(rn+1);
     SpreadsheetApp.flush();
@@ -1237,7 +1266,7 @@ function setTreasuryMenu(classCode, menuJson) {
   } catch(e) { return { success: false, msg: "오류: " + e.message }; }
 }
 
-function approveTreasuryRecord(classCode, rowNo) {
+function approveTreasuryRecord(classCode, rowNo, chk) {
   try {
     var ss = SpreadsheetApp.getActiveSpreadsheet();
     var sheet = getOrCreateTreasurySheet(ss);
@@ -1245,6 +1274,7 @@ function approveTreasuryRecord(classCode, rowNo) {
     var cc = cleanText(classCode), rn = parseInt(rowNo);
     if (rn<1||rn>=data.length) return { success: false, msg: "기록을 찾을 수 없습니다." };
     if (cleanText(data[rn][0])!==cc) return { success: false, msg: "접근 권한이 없습니다." };
+    if (_rowMoved(data[rn], chk)) return { success: false, msg: ROW_MOVED_MSG };
     sheet.getRange(rn+1,6).setValue('승인');
     sheet.getRange(rn+1,8).setValue(getTodayStr());
     SpreadsheetApp.flush();
@@ -1252,7 +1282,7 @@ function approveTreasuryRecord(classCode, rowNo) {
   } catch(e) { return { success: false, msg: e.message }; }
 }
 
-function rejectTreasuryRecord(classCode, rowNo) {
+function rejectTreasuryRecord(classCode, rowNo, chk) {
   try {
     var ss = SpreadsheetApp.getActiveSpreadsheet();
     var sheet = getOrCreateTreasurySheet(ss);
@@ -1260,6 +1290,7 @@ function rejectTreasuryRecord(classCode, rowNo) {
     var cc = cleanText(classCode), rn = parseInt(rowNo);
     if (rn<1||rn>=data.length) return { success: false, msg: "기록을 찾을 수 없습니다." };
     if (cleanText(data[rn][0])!==cc) return { success: false, msg: "접근 권한이 없습니다." };
+    if (_rowMoved(data[rn], chk)) return { success: false, msg: ROW_MOVED_MSG };
     sheet.getRange(rn+1,6).setValue('반려');
     sheet.getRange(rn+1,8).setValue(getTodayStr());
     SpreadsheetApp.flush();
@@ -2458,6 +2489,7 @@ function approvePendingCredit(classCode, rowNo) {
     var cc      = cleanText(classCode), rn = parseInt(rowNo);
     if (rn<1||rn>=data.length) return { success: false, msg: '항목을 찾을 수 없습니다.' };
     if (cleanText(data[rn][0])!==cc) return { success: false, msg: '접근 권한이 없습니다.' };
+    if (String(data[rn][4]) !== '보고') return { success: false, msg: String(data[rn][4]) === '승인' ? '이미 승인된 항목이에요.' : '보고된 항목만 처리할 수 있어요. 새로고침해 주세요.' };
     var sno   = cleanText(String(data[rn][1]));
     var delta = Number(data[rn][3])||0, boostNote = '';
     for (var i = 1; i < stuData.length; i++) {
@@ -2484,6 +2516,7 @@ function rejectPendingCredit(classCode, rowNo) {
     var cc    = cleanText(classCode), rn = parseInt(rowNo);
     if (rn<1||rn>=data.length) return { success: false, msg: '항목을 찾을 수 없습니다.' };
     if (cleanText(data[rn][0])!==cc) return { success: false, msg: '접근 권한이 없습니다.' };
+    if (String(data[rn][4]) !== '보고') return { success: false, msg: String(data[rn][4]) === '승인' ? '이미 승인된 항목이에요.' : '보고된 항목만 처리할 수 있어요. 새로고침해 주세요.' };
     sheet.getRange(rn+1,5).setValue('반려');
     sheet.getRange(rn+1,7).setValue(getTodayStr());
     SpreadsheetApp.flush();
@@ -2961,7 +2994,7 @@ function getWholesaleItems(classCode, studentNo) {
     // 상품 목록은 학급 전체가 함께 씀(선생님·도매상인 학생 누가 등록해도 모두 보임). 판매 기록·법인세는 판 사람 것
     for (var i = 1; i < data.length; i++) {
       if (cleanText(data[i][0])===cc) {
-        list.push({ rowNo: i, name: String(data[i][2]||''), price: _newsPrice(Number(data[i][3])||0, newsPct), basePrice: Number(data[i][3])||0, stock: Number(data[i][4])||0, sold: Number(data[i][5])||0, desc: String(data[i][6]||'') });
+        list.push({ rowNo: i, chk: _rowChk(data[i]), name: String(data[i][2]||''), price: _newsPrice(Number(data[i][3])||0, newsPct), basePrice: Number(data[i][3])||0, stock: Number(data[i][4])||0, sold: Number(data[i][5])||0, desc: String(data[i][6]||'') });
       }
     }
     // 🎟️ 신용 구제 쿠폰: 선생님이 '팔기'로 저장했으면 모든 도매상인 목록에 (재고 무한, 뉴스 물가 영향 없음)
@@ -2984,6 +3017,9 @@ function addWholesaleItemBackend(classCode, studentNo, name, price, stock, desc)
     var cc    = cleanText(classCode), sno = cleanText(String(studentNo));
     var itemName = String(name||'').trim();
     if (!itemName || isNaN(parseInt(price))) return { success: false, msg: '상품명과 가격을 입력해 주세요.' };
+    var pr = Number(price), st = Number(stock || 0);
+    if (!(pr >= 1) || Math.floor(pr) !== pr) return { success: false, msg: '가격은 1 이상의 자연수로 적어 주세요.' };
+    if (!(st >= 0) || Math.floor(st) !== st) return { success: false, msg: '재고는 0 이상의 자연수로 적어 주세요.' };
     for (var i = 1; i < data.length; i++) {
       if (cleanText(data[i][0])===cc && cleanText(data[i][2])===cleanText(itemName))
         return { success: false, msg: '이미 등록된 상품명입니다.' };
@@ -3005,11 +3041,13 @@ function updateWholesaleItemStock(classCode, studentNo, rowNo, stock) {
   } catch(e) { return { success: false, msg: e.message }; }
 }
 
-function deleteWholesaleItem(classCode, studentNo, rowNo) {
+function deleteWholesaleItem(classCode, studentNo, rowNo, chk) {
   try {
     var ss    = SpreadsheetApp.getActiveSpreadsheet();
     var sheet = getOrCreateWholesaleItemsSheet(ss);
-    sheet.deleteRow(parseInt(rowNo)+1);
+    var rn = parseInt(rowNo), row = sheet.getDataRange().getValues()[rn];
+    if (!(rn >= 1) || !row || cleanText(row[0]) !== cleanText(classCode) || _rowMoved(row, chk)) return { success: false, msg: ROW_MOVED_MSG };
+    sheet.deleteRow(rn+1);
     SpreadsheetApp.flush();
     return { success: true, msg: '삭제되었습니다.' };
   } catch(e) { return { success: false, msg: e.message }; }
@@ -3201,6 +3239,8 @@ function getWholesaleSales(classCode, studentNo) {
         ? Utilities.formatDate(dv, Session.getScriptTimeZone(), 'yyyy-MM-dd')
         : String(dv || '');
       list.push({
+        chk:       _rowChk(data[i]),
+        memo:      String(data[i][10] == null ? '' : data[i][10]),
         buyerNo:   String(data[i][2]  || ''),
         buyerName: String(data[i][3]  || ''),
         itemName:  String(data[i][4]  || ''),
@@ -3418,6 +3458,7 @@ function getAllActivityLog(classCode) {
       var sno2 = String(tData[i][2] || '');
       list.push({
         rowNo:   i,
+        chk:     _rowChk(tData[i]),
         date:    dateStr,
         sno:     sno2,
         name:    nameMap[sno2] || '',
@@ -3441,7 +3482,7 @@ function getAllActivityLog(classCode) {
   } catch(e) { return { success: false, msg: e.message }; }
 }
 
-function deleteActivityLog(classCode, rowNo) {
+function deleteActivityLog(classCode, rowNo, chk) {
   try {
     var ss      = SpreadsheetApp.getActiveSpreadsheet();
     var tSheet  = getOrCreateTransSheet(ss);
@@ -3452,6 +3493,7 @@ function deleteActivityLog(classCode, rowNo) {
     var rn      = parseInt(rowNo);
     if (rn < 1 || rn >= tData.length) return { success: false, msg: '기록을 찾을 수 없습니다.' };
     if (cleanText(tData[rn][1]) !== cc) return { success: false, msg: '접근 권한이 없습니다.' };
+    if (_rowMoved(tData[rn], chk)) return { success: false, msg: ROW_MOVED_MSG };
 
     var sno     = cleanText(String(tData[rn][2]));
     var income  = Number(tData[rn][4]) || 0;
@@ -3476,7 +3518,7 @@ function deleteActivityLog(classCode, rowNo) {
   } catch(e) { return { success: false, msg: e.message }; }
 }
 
-function editActivityLogMemo(classCode, rowNo, newMemo) {
+function editActivityLogMemo(classCode, rowNo, newMemo, chk) {
   try {
     var ss     = SpreadsheetApp.getActiveSpreadsheet();
     var tSheet = getOrCreateTransSheet(ss);
@@ -3485,9 +3527,10 @@ function editActivityLogMemo(classCode, rowNo, newMemo) {
     var rn     = parseInt(rowNo);
     if (rn < 1 || rn >= tData.length) return { success: false, msg: '기록을 찾을 수 없습니다.' };
     if (cleanText(tData[rn][1]) !== cc) return { success: false, msg: '접근 권한이 없습니다.' };
+    if (_rowMoved(tData[rn], chk)) return { success: false, msg: ROW_MOVED_MSG };
     tSheet.getRange(rn+1, 4).setValue(String(newMemo||''));
     SpreadsheetApp.flush();
-    return { success: true, msg: '메모가 수정되었습니다.' };
+    return { success: true, msg: '메모가 수정되었습니다.', chk: _rowChk(tSheet.getDataRange().getValues()[rn]) };
   } catch(e) { return { success: false, msg: e.message }; }
 }
 
@@ -3577,6 +3620,10 @@ function resetClassEconomy(classCode) {
     var hwStCnt    = _clearSheetForClass('HomeworkStatus', cc);
     _clearSheetForClass('Newsroom', cc);   // 뉴스룸 속보도 해제
     _clearSheetForClass('RentDebts', cc);  // 연체 월세
+    ['StockHoldings', 'SnackRequests', 'FineRequests', 'CreditCoupons'].forEach(function (n) { _clearSheetForClass(n, cc); });   // 가진 주식 · 간식 신청 · 벌금 청구 · 구제 쿠폰
+    if (ss.getSheetByName('Lottery')) { var lo = _lotLoad(ss, cc); _lotSave(ss, cc, { cfg: lo.cfg }); }          // 산 복권 · 받던 연금 (금액 설정은 유지)
+    if (ss.getSheetByName('MonthSettle')) { var mo = _msLoad(ss, cc); mo.done = {}; _msSave(ss, cc, mo); }       // 정산 기록 (기준은 유지)
+    if (ss.getSheetByName('StockMarket')) { var so = _stockLoad(cc); so.tips = []; _stockSave(cc, so); }         // 산 주식 정보
     try { var smR = _seatLoad(cc); smR.assign = {}; smR.unseated = []; smR.lastSettle = null; _seatSave(cc, smR); } catch (se) {}   // 랜덤 자리 결과
 
     // 4. 부동산은 매물 정보(이름/가격 등)는 유지, 소유권만 초기화
@@ -3607,7 +3654,7 @@ function resetClassEconomy(classCode) {
 }
 
 // ── 도매 판매 기록 삭제 (잔액 복원) ──
-function deleteWholesaleSale(classCode, studentNo, saleIndex) {
+function deleteWholesaleSale(classCode, studentNo, saleIndex, chk) {
   var lock = LockService.getScriptLock();
   try {
     lock.waitLock(5000);
@@ -3642,6 +3689,7 @@ function deleteWholesaleSale(classCode, studentNo, saleIndex) {
 
     var sheetRowIdx = matchRows[idx]; // 0-based data array
     var row         = saleData[sheetRowIdx];
+    if (_rowMoved(row, chk)) return { success: false, msg: ROW_MOVED_MSG };
     var buyerSno    = cleanText(String(row[2] || ''));
     var itemName    = String(row[4] || '');
     var unitPrice   = Number(row[5]) || 0;
@@ -3709,7 +3757,7 @@ function deleteWholesaleSale(classCode, studentNo, saleIndex) {
 }
 
 // ── 도매 판매 메모 수정 ──
-function editWholesaleSaleMemo(classCode, studentNo, saleIndex, newMemo) {
+function editWholesaleSaleMemo(classCode, studentNo, saleIndex, newMemo, chk) {
   try {
     var ss       = SpreadsheetApp.getActiveSpreadsheet();
     var saleSheet= getOrCreateWholesaleSalesSheet(ss);
@@ -3732,9 +3780,10 @@ function editWholesaleSaleMemo(classCode, studentNo, saleIndex, newMemo) {
 
     // WholesaleSales 시트에 메모 열이 없으므로 상품명 옆(col 11)에 저장
     var sheetRowIdx = matchRows[idx];
+    if (_rowMoved(saleData[sheetRowIdx], chk)) return { success: false, msg: ROW_MOVED_MSG };
     saleSheet.getRange(sheetRowIdx + 1, 11).setValue(String(newMemo || ''));
     SpreadsheetApp.flush();
-    return { success: true, msg: '메모가 수정되었습니다.' };
+    return { success: true, msg: '메모가 수정되었습니다.', chk: _rowChk(saleSheet.getDataRange().getValues()[sheetRowIdx]) };
   } catch(e) { return { success: false, msg: e.message }; }
 }
 
@@ -3823,6 +3872,7 @@ function getAllFines(classCode) {
       // [벌금] 접두사 제거해서 사유만 표시
       var reason = memo.replace(/^\[벌금\]\s*/,'');
       list.push({
+        chk:     _rowChk(tData[i]),
         rowNo:   i,           // ★ 시트 행 번호 (삭제/수정에 사용)
         date:    dateStr,
         sno:     sno,
@@ -3839,7 +3889,7 @@ function getAllFines(classCode) {
 }
 
 // ── 벌금 기록 삭제 (잔액 + 신용점수 복원) ──
-function deleteFineRecord(classCode, rowNo) {
+function deleteFineRecord(classCode, rowNo, chk) {
   var lock = LockService.getScriptLock();
   try {
     lock.waitLock(5000);
@@ -3857,6 +3907,8 @@ function deleteFineRecord(classCode, rowNo) {
       return { success: false, msg: '기록을 찾을 수 없습니다.' };
     if (cleanText(tData[rn][1]) !== cc)
       return { success: false, msg: '접근 권한이 없습니다.' };
+    if (String(tData[rn][7]) !== '벌금') return { success: false, msg: ROW_MOVED_MSG };
+    if (_rowMoved(tData[rn], chk)) return { success: false, msg: ROW_MOVED_MSG };
 
     var sno     = cleanText(String(tData[rn][2] || ''));
     var expense = Number(tData[rn][5]) || 0;
@@ -3896,7 +3948,7 @@ function deleteFineRecord(classCode, rowNo) {
 }
 
 // ── 벌금 사유 수정 ──
-function editFineReason(classCode, rowNo, newReason) {
+function editFineReason(classCode, rowNo, newReason, chk) {
   try {
     var ss     = SpreadsheetApp.getActiveSpreadsheet();
     var tSheet = getOrCreateTransSheet(ss);
@@ -3908,10 +3960,12 @@ function editFineReason(classCode, rowNo, newReason) {
       return { success: false, msg: '기록을 찾을 수 없습니다.' };
     if (cleanText(tData[rn][1]) !== cc)
       return { success: false, msg: '접근 권한이 없습니다.' };
+    if (String(tData[rn][7]) !== '벌금') return { success: false, msg: ROW_MOVED_MSG };
+    if (_rowMoved(tData[rn], chk)) return { success: false, msg: ROW_MOVED_MSG };
 
     tSheet.getRange(rn+1, 4).setValue('[벌금] ' + String(newReason || ''));
     SpreadsheetApp.flush();
-    return { success: true, msg: '사유가 수정되었습니다.' };
+    return { success: true, msg: '사유가 수정되었습니다.', chk: _rowChk(tSheet.getDataRange().getValues()[rn]) };
   } catch(e) { return { success: false, msg: e.message }; }
 }
 
@@ -3935,9 +3989,10 @@ function chargeTax(classCode, studentNo, reason, amount) {
     var newCard = cardBalance - amt;
     stuSheet.getRange(stuRowIdx,5).setValue(newCard);
     tSheet.appendRow([getTodayStr(), cc, sno, '[세금] '+(reason||'세금'), '', amt, newCard, '세금']);
+    getOrCreateTreasurySheet(ss).appendRow([cc, getTodayStr(), '[세금] '+(reason||'세금')+' ('+sno+'번)', '수입', amt, '승인', '', getTodayStr()]);
     try { CacheService.getScriptCache().removeAll(['students_'+cc]); } catch(ce){}
     SpreadsheetApp.flush();
-    return { success: true, msg: '세금 부과 완료! ('+Number(amt).toLocaleString()+' 머니)', newCard: newCard };
+    return { success: true, msg: '세금 부과 완료! ('+Number(amt).toLocaleString()+' 머니 → 국고)', newCard: newCard };
   } catch(e) { return { success: false, msg: e.message }; }
 }
 
@@ -3950,7 +4005,8 @@ function chargeTaxBulk(classCode, rate, reason) {
     var cc = cleanText(classCode);
     var r = parseFloat(rate);
     if (isNaN(r)||r<=0) return { success: false, msg: '세율을 입력해 주세요.' };
-    var count=0, today=getTodayStr(), rows=[];
+    if (r > 100) return { success: false, msg: '세율은 100% 이하로 적어 주세요.' };
+    var count=0, total=0, today=getTodayStr(), rows=[];
     for (var i = 1; i < stuData.length; i++) {
       if (cleanText(stuData[i][0])!==cc) continue;
       var card = Number(stuData[i][4])||0;
@@ -3959,12 +4015,13 @@ function chargeTaxBulk(classCode, rate, reason) {
       var newCard = card - tax;
       stuSheet.getRange(i+1,5).setValue(newCard);
       rows.push([today, cc, String(stuData[i][1]), '[세금] '+(reason||'일괄세금')+' ('+r+'%)', '', tax, newCard, '세금']);
-      count++;
+      count++; total += tax;
     }
     if (rows.length > 0) tSheet.getRange(tSheet.getLastRow()+1,1,rows.length,8).setValues(rows);
+    if (total > 0) getOrCreateTreasurySheet(ss).appendRow([cc, today, '[세금] '+(reason||'일괄세금')+' '+r+'% ('+count+'명)', '수입', total, '승인', '', today]);
     try { CacheService.getScriptCache().removeAll(['students_'+cc]); } catch(ce){}
     SpreadsheetApp.flush();
-    return { success: true, msg: count+'명 세율 '+r+'% 세금 징수 완료!' };
+    return { success: true, msg: count+'명 세율 '+r+'% 세금 징수 완료! ('+total.toLocaleString()+' 머니 → 국고)' };
   } catch(e) { return { success: false, msg: e.message }; }
 }
 // ==========================================
@@ -4598,7 +4655,7 @@ function _stuRowOf(stuData, cc, sno) {
   return -1;
 }
 
-function editStudentTx(classCode, rowNo, studentNo, memo, income, expense) {
+function editStudentTx(classCode, rowNo, studentNo, memo, income, expense, chk) {
   var lock = LockService.getScriptLock();
   try {
     lock.waitLock(5000);
@@ -4608,6 +4665,7 @@ function editStudentTx(classCode, rowNo, studentNo, memo, income, expense) {
     var cc = cleanText(classCode), sno = cleanText(String(studentNo)), rn = parseInt(rowNo);
     if (!(rn >= 1 && rn < tData.length) || cleanText(tData[rn][1]) !== cc || cleanText(String(tData[rn][2])) !== sno)
       return { success: false, msg: '기록을 찾을 수 없어요. 화면을 새로고침한 뒤 다시 해 주세요.' };
+    if (_rowMoved(tData[rn], chk)) return { success: false, msg: ROW_MOVED_MSG };
     var m = String(memo == null ? '' : memo).trim();
     if (!m) return { success: false, msg: '내역을 적어 주세요.' };
     var inc = income === '' || income == null ? 0 : parseInt(income), exp = expense === '' || expense == null ? 0 : parseInt(expense);
@@ -4625,7 +4683,7 @@ function editStudentTx(classCode, rowNo, studentNo, memo, income, expense) {
   finally { lock.releaseLock(); }
 }
 
-function deleteStudentTx(classCode, rowNo, studentNo) {
+function deleteStudentTx(classCode, rowNo, studentNo, chk) {
   var lock = LockService.getScriptLock();
   try {
     lock.waitLock(5000);
@@ -4635,6 +4693,7 @@ function deleteStudentTx(classCode, rowNo, studentNo) {
     var cc = cleanText(classCode), sno = cleanText(String(studentNo)), rn = parseInt(rowNo);
     if (!(rn >= 1 && rn < tData.length) || cleanText(tData[rn][1]) !== cc || cleanText(String(tData[rn][2])) !== sno)
       return { success: false, msg: '기록을 찾을 수 없어요. 화면을 새로고침한 뒤 다시 해 주세요.' };
+    if (_rowMoved(tData[rn], chk)) return { success: false, msg: ROW_MOVED_MSG };
     var net = (Number(tData[rn][4]) || 0) - (Number(tData[rn][5]) || 0);
     var si = _stuRowOf(stuData, cc, sno);
     var newCard = si === -1 ? null : (Number(stuData[si][4]) || 0) - net;
@@ -6719,15 +6778,16 @@ function _wsDesc(v) {
   return s.length > 120 ? null : s;
 }
 // 상품 이름 · 가격(정가) · 내용 · 재고를 한 번에 고침 (도매상인 화면 상품 목록의 💾)
-function updateWholesaleItemInfo(classCode, studentNo, rowNo, name, price, desc, stock) {
+function updateWholesaleItemInfo(classCode, studentNo, rowNo, name, price, desc, stock, chk) {
   try {
     var ss = SpreadsheetApp.getActiveSpreadsheet(), sheet = getOrCreateWholesaleItemsSheet(ss), data = sheet.getDataRange().getValues();
     var cc = cleanText(classCode), sno = cleanText(String(studentNo == null ? '' : studentNo)), r = parseInt(rowNo, 10);
     if (!(r >= 1 && r < data.length) || cleanText(data[r][0]) !== cc) return { success: false, msg: '상품을 찾을 수 없어요. 새로고침 후 다시 해 주세요.' };
+    if (_rowMoved(data[r], chk)) return { success: false, msg: ROW_MOVED_MSG };
     var nm = String(name || '').trim(), pr = Number(price), st = Number(stock), d = _wsDesc(desc);
     if (!nm) return { success: false, msg: '상품명을 적어 주세요.' };
     if (nm.length > 30) return { success: false, msg: '상품명은 30글자까지 적을 수 있어요.' };
-    if (!isFinite(pr) || pr < 0 || Math.floor(pr) !== pr) return { success: false, msg: '가격은 0 이상의 자연수로 적어 주세요.' };
+    if (!isFinite(pr) || pr < 1 || Math.floor(pr) !== pr) return { success: false, msg: '가격은 1 이상의 자연수로 적어 주세요.' };
     if (!isFinite(st) || st < 0 || Math.floor(st) !== st) return { success: false, msg: '재고는 0 이상의 자연수로 적어 주세요.' };
     if (d === null) return { success: false, msg: '상품 내용은 120글자까지 적을 수 있어요.' };
     for (var i = 1; i < data.length; i++) if (i !== r && cleanText(data[i][0]) === cc && cleanText(data[i][2]) === cleanText(nm))
@@ -6947,7 +7007,7 @@ function buyLotteryTickets(classCode, operatorNo, customerNo, game, picks, auto)
 }
 
 // 선생님 또는 증권회사 직원: 추첨. 한 번 부를 때마다 공(숫자) 하나, all=true면 남은 것 모두. 다 뽑으면 자동 정산
-function drawLottery(classCode, game, all, byTeacher, operatorNo) {
+function drawLottery(classCode, game, all, byTeacher, operatorNo, seenRound) {
   var lock = LockService.getScriptLock();
   try {
     lock.waitLock(5000);
@@ -6958,6 +7018,7 @@ function drawLottery(classCode, game, all, byTeacher, operatorNo) {
       if (!op || String(op.job).split(/\s*,\s*/).indexOf('증권회사') < 0) return { success: false, msg: '추첨은 선생님이나 증권회사 직원만 할 수 있어요.' };
     }
     var o = _lotLoad(ss, cc), x = o[game], round = x.round, rnd = function (n) { return Math.floor(Math.random() * n); };
+    if (seenRound && Number(seenRound) !== round) return { success: false, stale: true, msg: LOT_NAME[game] + ' ' + seenRound + '회는 이미 추첨이 끝났어요. 새로고침해 주세요.' };
     if (!x.draw) x.draw = game === 'lotto' ? { nums: [] } : { jo: null, num: '', bonus: '' };
     var d = x.draw, done = false, picked = [];
     do {

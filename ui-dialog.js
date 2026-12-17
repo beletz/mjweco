@@ -120,6 +120,9 @@
   }
 
   function open(kind, msg, def) {
+    // 버튼을 두 번 눌러 같은 확인 창이 겹치면 하나만 띄움 (나머지는 취소로 처리)
+    var same = function (x) { return x && x.kind === kind && String(x.msg) === String(msg); };
+    if (same(showing) || queue.some(same)) return Promise.resolve(kind === 'confirm' ? false : kind === 'prompt' ? null : undefined);
     return new Promise(function (resolve) {
       queue.push({ kind: kind, msg: msg, def: def, resolve: resolve });
       if (document.body) next(); else document.addEventListener('DOMContentLoaded', next);

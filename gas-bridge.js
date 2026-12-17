@@ -468,6 +468,8 @@
     return Promise.all([backend.ready, codeReady]).then(function (r) {
       var fn = resolveFn(r[1], name);
       var args = rawArgs.map(function (a) { return a === undefined ? null : plain(a); });
+      if (!NO_CLASS_FNS[name] && args.length) args[0] = normCC(args[0]);                 // '0301'로 들어와도 시트에 저장된 301과 같게
+      if (name === 'createClass' && args[0] && typeof args[0] === 'object') args[0].classCode = normCC(args[0].classCode);
       return hashArgs(name, args).then(function (args) {
         var cc = NO_CLASS_FNS[name] ? '' : normCC(args[0]);
         var hint = getHint(name).map(function (n) { return keyOf(n, cc); });
@@ -483,7 +485,8 @@
             finally { CUR = null; }
             if (ctx.missing.length) return loadMany(tx, store, ctx.missing).then(step);
             if (err) throw err;
-            writeDirty(tx, store, ctx);
+            // 실패로 끝난 일은 중간에 바뀐 값이 있어도 저장하지 않음 (반만 처리되는 일 방지)
+            if (!(result && result.success === false)) writeDirty(tx, store, ctx);
             saveHint(name, ctx.used);
             return plain(result);
           }
@@ -505,6 +508,8 @@
   // ------------------------------------------------------------------
   // 7. google.script.run 흉내
   // ------------------------------------------------------------------
+  // 버튼을 빠르게 여러 번 눌러 똑같은 '바꾸는 일'이 겹치면 첫 번째만 처리 (두 번 지급·두 번 삭제 방지)
+  var inFlight = {};
   function makeRunner(onOk, onFail, userObj) {
     return new Proxy({}, {
       get: function (_, prop) {
@@ -514,13 +519,16 @@
         if (typeof prop !== 'string' || prop === 'then') return undefined;
         return function () {
           var args = Array.prototype.slice.call(arguments);
-          var t0 = Date.now();
+          var t0 = Date.now(), flyKey = /^(get|preview|login)/.test(prop) ? '' : prop + JSON.stringify(args);
+          if (flyKey && inFlight[flyKey]) { console.info('[서버 함수 ' + prop + '] 처리 중이라 중복 클릭은 건너뜀'); return; }
+          if (flyKey) inFlight[flyKey] = 1;
           function showFatal(prefix, x) {
             console.error('[서버 함수 ' + prop + '] ' + prefix, x);
             if (typeof window.hideLoading === 'function') { try { window.hideLoading(); } catch (y) {} }
             alert('⚠️ ' + prefix + '\n\n' + ((x && x.message) || x));
           }
           callServer(prop, args).then(function (res) {
+            delete inFlight[flyKey];
             console.info('[서버 함수 ' + prop + '] 완료 (' + (Date.now() - t0) + 'ms)');
             // 지급·삭제 같은 "바꾸는" 일이면 결과 알림창을 준비 (result-popup.js)
             var hook = window.ssmResultHook ? window.ssmResultHook.begin(prop, args, res, false) : null;
@@ -529,6 +537,7 @@
             catch (x) { showFatal('결과를 화면에 표시하다가 오류가 났습니다.', x); }
             if (hook) window.ssmResultHook.end(hook);
           }, function (e) {
+            delete inFlight[flyKey];
             var err = friendlyError(e);
             console.error('[서버 함수 ' + prop + ' 오류] (' + (Date.now() - t0) + 'ms)', e);
             var hook = window.ssmResultHook ? window.ssmResultHook.begin(prop, args, null, true, err) : null;

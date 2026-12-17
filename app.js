@@ -42,8 +42,13 @@ function hideLoading() {
 // 공통 유틸
 // ============================================================
 function $(id){return document.getElementById(id);}
+// 버튼 onclick 안의 '글자'로 넣을 때 (이름에 ' 가 있어도 버튼이 고장 나지 않게)
+function escJs(s){return esc(String(s==null?'':s).replace(/\\/g,'\\\\').replace(/'/g,"\\'"));}
 function esc(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
 
+// 목록에서 그 줄의 지문(chk) 찾기 — 서버가 '그사이 바뀐 줄'인지 확인하는 데 씀
+function chkOf(list, rowNo){ var x=(list||[]).find(function(d){ return String(d.rowNo)===String(rowNo); }); return x?x.chk:null; }
+function trChkOf(rowNo){ var c=$('teacher-treasury-container'); return chkOf(c&&c.offsetParent?_allTeacherTreasuryList:_allTreasuryList, rowNo); }
 function go(id){
   document.querySelectorAll('.view').forEach(function(v){ v.classList.remove('active'); });
 
@@ -696,7 +701,7 @@ function renderDepositList(list){
     }
 
     if(isActive && _isTeacher){
-      h += '<button onclick="editDeposit('+d.rowNo+',\''+esc(d.studentNo)+'\',\''+esc(d.name)+'\','+d.principal+','+d.rate+',\''+startStr+'\',\''+expireStr+'\')" title="수정" style="background:#F8FAFC;color:#64748B;border:1.5px solid #E2E8F0;padding:8px 12px;font-size:15px;border-radius:10px;cursor:pointer;">✏️</button>';
+      h += '<button onclick="editDeposit('+d.rowNo+',\''+esc(d.studentNo)+'\',\''+escJs(d.name)+'\','+d.principal+','+d.rate+',\''+startStr+'\',\''+expireStr+'\')" title="수정" style="background:#F8FAFC;color:#64748B;border:1.5px solid #E2E8F0;padding:8px 12px;font-size:15px;border-radius:10px;cursor:pointer;">✏️</button>';
     }
     if(!isActive || _isTeacher) h += '<button onclick="deleteDeposit('+d.rowNo+',\''+esc(d.studentNo)+'\')" title="삭제" style="background:#FFF5F5;color:#EF4444;border:1.5px solid #FECACA;padding:8px 12px;font-size:15px;border-radius:10px;cursor:pointer;">🗑️</button>';
 
@@ -795,7 +800,7 @@ function refreshTaxSels(){
 
 async function doBulkTax(){
   var rate=$('tax-rate').value,memo=$('tax-memo').value;
-  if(!rate||rate<=0)return alert('세율을 입력해 주세요.');
+  if(!rate||rate<=0||rate>100)return alert('세율을 1에서 100 사이로 입력해 주세요.');
   if(!await uiConfirm('전체 학생에게 세율 '+rate+'% 세금을 부과합니까?'))return;
   google.script.run.withSuccessHandler(function(r){
     showToast(r.success?'✅ '+r.msg:'⚠️ '+r.msg);if(r.success)loadList();
@@ -1062,7 +1067,7 @@ function txEdit(tbodyId, i){
         if(!r||!r.success) return alert((r&&r.msg)||'고치지 못했어요.');
         showToast('✅ '+r.msg); txAfterChange(tbodyId);
       }).withFailureHandler(function(e){ hideLoading(); alert('오류: '+e.message); })
-      .editStudentTx(ctx.cc, tx.rowNo, ctx.sno, v.memo, v.inc, v.exp);
+      .editStudentTx(ctx.cc, tx.rowNo, ctx.sno, v.memo, v.inc, v.exp, tx.chk);
     });
 }
 
@@ -1077,7 +1082,7 @@ async function txDelete(tbodyId, i){
     if(!r||!r.success) return alert((r&&r.msg)||'지우지 못했어요.');
     showToast('🗑️ '+r.msg); txAfterChange(tbodyId);
   }).withFailureHandler(function(e){ hideLoading(); alert('오류: '+e.message); })
-  .deleteStudentTx(ctx.cc, tx.rowNo, ctx.sno);
+  .deleteStudentTx(ctx.cc, tx.rowNo, ctx.sno, tx.chk);
 }
 
 // prefix: 's'(국민 용돈기입장) 또는 't'(마스터 → 용돈기입장)
@@ -1114,6 +1119,7 @@ function doStudentLogin(){
 
   google.script.run.withSuccessHandler(function(r){
     if(r.success){
+      sno=String(r.studentNo||sno); // '01'로 적어도 1번으로
       _cc=cc; _sno=String(sno); _myJob=r.job||'';
       _isTeacher=false;
 
@@ -1389,13 +1395,14 @@ function loadMyDeposits(){
     r.list.forEach(function(d){
       var activeClass=d.status==='활성'?'active-dep':d.status==='만기해지'?'redeemed':'expired';
       var interest=Math.floor(d.principal*d.rate/100);
-      var canRedeem=(d.status==='활성');
+      var n0=new Date(), tdy=n0.getFullYear()+'-'+('0'+(n0.getMonth()+1)).slice(-2)+'-'+('0'+n0.getDate()).slice(-2);
+      var canRedeem=(d.status==='활성' && String(d.expireDate).slice(0,10)<=tdy);
       h+='<div class="dep-card '+activeClass+'">'+
         '<div class="dep-info"><div class="dep-type">'+esc(d.type)+'</div>'+
         '<div class="dep-meta">만기: '+esc(d.expireDate)+' | 이자율: '+d.rate+'% | 상태: '+esc(d.status)+'</div></div>'+
         '<div><div class="dep-amt">'+Number(d.principal).toLocaleString()+' 머니</div>'+
         '<div class="dep-interest">이자 +'+interest.toLocaleString()+' 머니 예정</div>'+
-        (canRedeem?'<button class="btn btn-sm btn-green" style="margin-top:6px;font-size:11px;" onclick="doRedeem('+d.idx+')">만기해지</button>':'<span style="font-size:11px;color:var(--gray);">'+esc(d.status)+'</span>')+
+        (canRedeem?'<button class="btn btn-sm btn-green" style="margin-top:6px;font-size:11px;" onclick="doRedeem('+d.idx+')">만기해지</button>':'<span style="font-size:11px;color:var(--gray);">'+(d.status==='활성'?'만기일에 받을 수 있어요':esc(d.status))+'</span>')+
         '</div></div>';
     });
     wrap.innerHTML=h;
@@ -1644,7 +1651,7 @@ async function processMaturity(depositRowNo, studentNo, principal, rate){
       if(r.success) loadAllDeposits();
     })
     .withFailureHandler(function(err){ hideLoading(); alert('오류: ' + err.message); })
-    .redeemDepositByBanker(targetCC, studentNo, depositRowNo);
+    .redeemDepositByBanker(targetCC, studentNo, depositRowNo, chkOf(_allDepositList, depositRowNo));
 }
 
 async function cancelDeposit(depositRowNo, studentNo, principal){
@@ -1661,7 +1668,7 @@ async function cancelDeposit(depositRowNo, studentNo, principal){
       if(r.success) loadAllDeposits();
     })
     .withFailureHandler(function(err){ hideLoading(); alert('오류: ' + err.message); })
-    .cancelDepositByBanker(targetCC, studentNo, depositRowNo);
+    .cancelDepositByBanker(targetCC, studentNo, depositRowNo, chkOf(_allDepositList, depositRowNo));
 }
 
 async function deleteDeposit(rowNo, studentNo){
@@ -1677,7 +1684,7 @@ async function deleteDeposit(rowNo, studentNo){
       if(typeof loadList==='function' && _adminCC) loadList();
     })
     .withFailureHandler(function(err){ hideLoading(); alert('오류: ' + err.message); })
-    .deleteDepositByBanker(targetCC, rowNo, _isTeacher===true);
+    .deleteDepositByBanker(targetCC, rowNo, _isTeacher===true, chkOf(_allDepositList, rowNo));
 }
 
 // ── 선생님: 은행 잔액 점검·정리 ──
@@ -1790,7 +1797,7 @@ function submitDepositEdit(){
       if(r.success) loadAllDeposits();
     })
     .withFailureHandler(function(err){ hideLoading(); alert('오류: ' + err.message); })
-    .editDepositByBanker(targetCC, rowNo, rate, expire, _isTeacher===true);
+    .editDepositByBanker(targetCC, rowNo, rate, expire, _isTeacher===true, chkOf(_allDepositList, rowNo));
 }
 
 // ============================================================
@@ -2269,14 +2276,14 @@ function saveFineEdit(idx){
       hideLoading();
       showToast(r.success?'✅ '+r.msg:'⚠️ '+r.msg);
       if(r.success){
-        _fineLogData[idx].reason=newReason;
+        _fineLogData[idx].reason=newReason; _fineLogData[idx].chk=r.chk;
         _fineLogData[idx].memo='[벌금] '+newReason;
         cancelFineEdit(idx);
         $('fine-view-'+idx).textContent=newReason;
       }
     })
     .withFailureHandler(function(err){ hideLoading(); alert('오류: '+err.message); })
-    .editFineReason(targetCC, item.rowNo, newReason);
+    .editFineReason(targetCC, item.rowNo, newReason, item.chk);
 }
 
 async function doDeleteFine(idx){
@@ -2298,7 +2305,7 @@ async function doDeleteFine(idx){
       if(r.success) loadFineLog();
     })
     .withFailureHandler(function(err){ hideLoading(); alert('오류: '+err.message); })
-    .deleteFineRecord(targetCC, item.rowNo);
+    .deleteFineRecord(targetCC, item.rowNo, item.chk);
 }
 
 // ============================================================
@@ -2344,7 +2351,7 @@ function loadRealEstate(){
         '<td>'+Number(re.rent).toLocaleString()+(re.rent!==re.baseRent?' <span class="nw-mark">📰 원래 '+re.baseRent.toLocaleString()+'</span>':'')+'</td>'+
         '<td><span style="color:'+(re.status==='매물'?'var(--green)':'var(--gray)')+';font-weight:600;">'+esc(re.status)+'</span></td>'+
         '<td>'+(canBuy&&!hasJob(_myJob,'부동산 중개인')?'<button class="btn btn-sm btn-green" onclick="doBuyRE(\''+re.assetNo+'\')"><i class="fa-solid fa-cart-shopping"></i> 구매</button>':'<span style="font-size:12px;color:var(--gray);">'+(re.status==='매물'?'중개인':re.status==='임대중'?'임대중':'소유됨')+'</span>')+'</td>'+
-        '<td>'+(canEdit?'<button class="btn btn-sm btn-outline" onclick="reEditOpen(\''+esc(String(re.assetNo))+'\')"><i class="fa-solid fa-pen"></i> 수정</button>':'')+'</td></tr>';
+        '<td>'+(canEdit?'<button class="btn btn-sm btn-outline" onclick="reEditOpen(\''+escJs(re.assetNo)+'\')"><i class="fa-solid fa-pen"></i> 수정</button>':'')+'</td></tr>';
     });
     tb.innerHTML=h;
   }).getRealEstateList(_cc||_adminCC);
@@ -2432,7 +2439,7 @@ function renderLeaseBoard(){
     h+='<div class="stw"><table class="stb"><thead><tr><th>낼 사람</th><th>받을 사람</th><th>자리</th><th>남은 금액</th><th>시작</th><th>갚는 방법</th>'+(t?'<th>분할 상환</th>':'')+'</tr></thead><tbody>'+
       r.debts.map(function(d){
         var how=d.kind==='보증금 반환'?'주인이 돌려줄 보증금':d.perWeek>0?'매주 '+w(d.perWeek)+(d.paidThisWeek?' (이번 주 냄)':''):'한 번에 (유예 '+Math.max(0,c.graceDays-d.days)+'일 남음'+(d.penalized?' · 신용 반영됨':'')+')';
-        var btn=t&&!seen[d.payerNo]?'<button class="btn btn-sm btn-outline" onclick="leasePlan(\''+esc(d.payerNo)+'\',\''+esc(d.payer)+'\')">📅 분할 상환</button>':'';
+        var btn=t&&!seen[d.payerNo]?'<button class="btn btn-sm btn-outline" onclick="leasePlan(\''+esc(d.payerNo)+'\',\''+escJs(d.payer)+'\')">📅 분할 상환</button>':'';
         seen[d.payerNo]=1;
         return '<tr><td><b>'+esc(d.payer)+'</b></td><td>'+esc(d.payee)+'</td><td>'+esc(d.asset)+'</td><td><b>'+w(d.amount+d.fee)+'</b>'+(d.fee?' <span class="ls-cnt">연체료 '+d.fee+' 포함</span>':'')+'</td>'+
           '<td>'+esc(d.created)+'</td><td>'+how+'</td>'+(t?'<td>'+btn+'</td>':'')+'</tr>';
@@ -2489,7 +2496,7 @@ function reEditShow(re, stus){
     '<label id="ree-amt-box"><span id="ree-amt-lb">보증금 (머니)</span><input id="ree-amt" type="number" min="0" value="'+(re.leaseAmt||0)+'"></label>'+
     '</div></div>'+
     '<div class="re-ed-note">💸 새 계약이면 <b>보증금(전세금)</b>이 세입자 카드에서 주인 카드로 옮겨 가고, 계약이 끝나면 남은 보증금이 세입자에게 돌아가요.<br>📅 월세는 선생님이 매주 <b>이번 주 월세 정산</b>을 누를 때 걷혀요. 못 내면 연체 → 유예 기간이 지나면 보증금에서 빠져요.<br>🛡️ 주간 월세가 세입자 주급의 '+(_leaseCap||30)+'%를 넘으면 계약할 수 없어요.<br>이름·가격만 고치면 돈은 그대로예요. 매물 구매 금액은 이 창에서 주고받지 않아요.</div>'+
-    '<div class="sm-pop-btns"><button class="btn btn-outline" onclick="reEditClose()">취소</button><button class="btn btn-green" onclick="reEditSave(\''+esc(String(re.assetNo))+'\')"><i class="fa-solid fa-floppy-disk"></i> 저장</button></div></div>';
+    '<div class="sm-pop-btns"><button class="btn btn-outline" onclick="reEditClose()">취소</button><button class="btn btn-green" onclick="reEditSave(\''+escJs(re.assetNo)+'\')"><i class="fa-solid fa-floppy-disk"></i> 저장</button></div></div>';
   var pop=$('re-ed-pop');
   if(!pop){ pop=document.createElement('div'); pop.id='re-ed-pop'; pop.className='sm-pop'; document.body.appendChild(pop);
     pop.addEventListener('click',function(e){ if(e.target===pop) reEditClose(); }); }
@@ -2639,7 +2646,7 @@ function renderCreditMgrGrid(list){
     h += ' style="width:100%;padding:10px 12px;border:1.5px solid #E2E8F0;border-radius:10px;font-size:14px;text-align:center;font-family:Pretendard,sans-serif;outline:none;box-sizing:border-box;margin-bottom:10px;">';
 
     // 저장 버튼
-    h += '<button onclick="saveCreditMgr(\''+sno+'\',\''+esc(s.name||'')+'\')"';
+    h += '<button onclick="saveCreditMgr(\''+sno+'\',\''+escJs(s.name||'')+'\')"';
     h += ' style="width:100%;background:#7C3AED;color:white;border:none;padding:11px;border-radius:11px;font-size:14px;font-weight:700;cursor:pointer;font-family:Pretendard,sans-serif;">';
     h += '<i class="fa-solid fa-floppy-disk"></i> 저장';
     h += '</button>';
@@ -3019,7 +3026,7 @@ function loadTaxStats(){
 
 async function doTaxBulkStu(){
   var rate=$('to-rate').value,memo=$('to-memo').value;
-  if(!rate||rate<=0)return alert('세율을 입력해 주세요.');
+  if(!rate||rate<=0||rate>100)return alert('세율을 1에서 100 사이로 입력해 주세요.');
   if(!await uiConfirm('전체 학생에게 세율 '+rate+'% 세금을 부과합니까?'))return;
   google.script.run.withSuccessHandler(function(r){
     showToast(r.success?'✅ '+r.msg:'⚠️ '+r.msg);
@@ -3872,7 +3879,7 @@ function submitTreasuryEdit(){
       if(r.success) refreshTreasuryViews();
     })
     .withFailureHandler(function(err){ hideLoading(); alert('오류: '+err.message); })
-    .editTreasuryRecord(targetCC, rowNo, date, memo, type, amt, _isTeacher===true);
+    .editTreasuryRecord(targetCC, rowNo, date, memo, type, amt, _isTeacher===true, trChkOf(rowNo));
 }
 
 async function deleteTreasuryUI(rowNo){
@@ -3890,7 +3897,7 @@ async function deleteTreasuryUI(rowNo){
       if(r.success) refreshTreasuryViews();
     })
     .withFailureHandler(function(err){ hideLoading(); alert('오류: '+err.message); })
-    .deleteTreasuryRecord(targetCC, rowNo, _isTeacher===true);
+    .deleteTreasuryRecord(targetCC, rowNo, _isTeacher===true, trChkOf(rowNo));
 }
 
 async function approveRecordUI(rowNo){
@@ -3904,7 +3911,7 @@ async function approveRecordUI(rowNo){
       if(r.success){ loadTaxOfficeDashboard(); if($('teacher-treasury-container')) loadTeacherTreasury(); refreshMasterPendingBadges(); }
     })
     .withFailureHandler(function(err){ hideLoading(); alert('오류: '+err.message); })
-    .approveTreasuryRecord(targetCC, rowNo);
+    .approveTreasuryRecord(targetCC, rowNo, trChkOf(rowNo));
 }
 
 async function rejectRecordUI(rowNo){
@@ -3918,7 +3925,7 @@ async function rejectRecordUI(rowNo){
       if(r.success){ loadTaxOfficeDashboard(); if($('teacher-treasury-container')) loadTeacherTreasury(); refreshMasterPendingBadges(); }
     })
     .withFailureHandler(function(err){ hideLoading(); alert('오류: '+err.message); })
-    .rejectTreasuryRecord(targetCC, rowNo);
+    .rejectTreasuryRecord(targetCC, rowNo, trChkOf(rowNo));
 }
 
 // ── 마스터 대시보드 국고 승인 탭 ──
@@ -4839,7 +4846,7 @@ function doUpdateWsStock(idx){
   google.script.run
     .withSuccessHandler(function(r){ hideLoading(); if(!r.success) return alert(r.msg); showToast('✅ '+r.msg); loadWsItems(); })
     .withFailureHandler(function(err){ hideLoading(); alert('오류: '+err.message); })
-    .updateWholesaleItemInfo(targetCC, targetSno, item.rowNo, v('ws-name-edit-'), v('ws-price-edit-'), v('ws-desc-edit-'), el.value);
+    .updateWholesaleItemInfo(targetCC, targetSno, item.rowNo, v('ws-name-edit-'), v('ws-price-edit-'), v('ws-desc-edit-'), el.value, item.chk);
 }
 
 async function doDeleteWsItem(idx){
@@ -4850,7 +4857,7 @@ async function doDeleteWsItem(idx){
   google.script.run
     .withSuccessHandler(function(r){ hideLoading(); showToast(r.success?'🗑️ '+r.msg:'⚠️ '+r.msg); if(r.success) loadWsItems(); })
     .withFailureHandler(function(err){ hideLoading(); alert('오류: '+err.message); })
-    .deleteWholesaleItem(targetCC, targetSno, item.rowNo);
+    .deleteWholesaleItem(targetCC, targetSno, item.rowNo, item.chk);
 }
 
 // ── 구매자 선택 모달 ──
@@ -4901,7 +4908,7 @@ function renderWsBuyerList(list){
   var h='';
   list.forEach(function(s){
     if(String(s.studentNo)===targetSno) return;
-    h+='<div onclick="selectWsBuyer(\''+s.studentNo+'\',\''+esc(s.name||'')+'\')" '+
+    h+='<div onclick="selectWsBuyer(\''+s.studentNo+'\',\''+escJs(s.name||'')+'\')" '+
       'style="padding:12px 14px;border:1.5px solid #E2E8F0;border-radius:11px;margin-bottom:7px;cursor:pointer;display:flex;align-items:center;gap:10px;" '+
       'onmouseover="this.style.background=\'#F5F3FF\'" onmouseout="this.style.background=\'white\'">';
     h+='<span class="no-bdg">'+s.studentNo+'</span>';
@@ -4952,7 +4959,7 @@ function renderWsItemSelList(list){
     var sBg=item.stock>0?'#ECFDF5':'#FFF5F5';
     var sC =item.stock>0?'#059669':'#EF4444';
     var sTxt=item.unlimited?'재고 ♾️ 무한':'재고 '+item.stock+'개';
-    h+='<div onclick="selectWsItem(\''+esc(item.name)+'\','+item.price+','+item.stock+')" '+
+    h+='<div onclick="selectWsItem(\''+escJs(item.name)+'\','+item.price+','+item.stock+')" '+
       'style="padding:12px 14px;border:1.5px solid #E2E8F0;border-radius:11px;margin-bottom:7px;cursor:pointer;display:flex;align-items:center;gap:10px;" '+
       'onmouseover="this.style.background=\'#F5F3FF\'" onmouseout="this.style.background=\'white\'">';
     h+='<div style="flex:1;">';
@@ -5131,13 +5138,13 @@ function saveWsLogMemo(idx){
       hideLoading();
       showToast(r.success?'✅ '+r.msg:'⚠️ '+r.msg);
       if(r.success){
-        _wsSalesData[idx].memo=memo;
+        _wsSalesData[idx].memo=memo; _wsSalesData[idx].chk=r.chk;
         cancelWsLogEdit(idx);
         renderWsSalesLog();
       }
     })
     .withFailureHandler(function(err){ hideLoading(); alert('오류: '+err.message); })
-    .editWholesaleSaleMemo(targetCC, targetSno, idx, memo);
+    .editWholesaleSaleMemo(targetCC, targetSno, idx, memo, (_wsSalesData[idx]||{}).chk);
 }
 
 async function deleteWsLog(idx){
@@ -5160,7 +5167,7 @@ async function deleteWsLog(idx){
       if(r.success){ loadWsSales(); loadWsItems(); }
     })
     .withFailureHandler(function(err){ hideLoading(); alert('오류: '+err.message); })
-    .deleteWholesaleSale(targetCC, targetSno, idx);
+    .deleteWholesaleSale(targetCC, targetSno, idx, sale.chk);
 }
 
 // ── 입고 신청 ──
@@ -5375,6 +5382,8 @@ async function doResetClassEconomy(){
     '• 신용위원회 대기 내역 전부 삭제\n'+
     '• 도매상 상품·판매기록·법인세 전부 삭제\n'+
     '• 통계청 과제와 제출현황 전부 삭제\n'+
+    '• 학생이 가진 주식·복권·연금 전부 삭제\n'+
+    '• 간식 신청·벌금 청구·구제 쿠폰·정산 기록 전부 삭제\n'+
     '• 부동산은 소유권만 해제 (매물 정보는 유지)\n\n'+
     '유지되는 것: 학생 명단·이름·직업·접속코드,\n'+
     '이자율·급여표·신용등급 등 설정값\n\n'+
@@ -5567,14 +5576,14 @@ function saveEditLog(rowNo){
       if(r.success){
         // 로컬 데이터 업데이트 후 재렌더
         var found=_fullLogData.find(function(row){ return row.rowNo===rowNo; });
-        if(found) found.memo=newMemo;
+        if(found){ found.memo=newMemo; found.chk=r.chk; }
         cancelEditLog(rowNo);
         var view=$('fl-memo-view-'+rowNo);
         if(view) view.textContent=newMemo;
       }
     })
     .withFailureHandler(function(err){ hideLoading(); alert('오류: '+err.message); })
-    .editActivityLogMemo(_adminCC, rowNo, newMemo);
+    .editActivityLogMemo(_adminCC, rowNo, newMemo, chkOf(_fullLogData, rowNo));
 }
 
 async function deleteLog(rowNo){
@@ -5590,7 +5599,7 @@ async function deleteLog(rowNo){
       if(r.success) loadFullLog();
     })
     .withFailureHandler(function(err){ hideLoading(); alert('오류: '+err.message); })
-    .deleteActivityLog(_adminCC, rowNo);
+    .deleteActivityLog(_adminCC, rowNo, found&&found.chk);
 }
 
 window.addEventListener('DOMContentLoaded',function(){

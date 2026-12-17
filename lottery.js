@@ -252,12 +252,12 @@
     if (!x.draw && !await uiConfirm('🎰 ' + NAME[game] + ' ' + x.round + '회 추첨을 시작할까요?\n\n팔린 복권 ' + x.sold + '장\n추첨을 시작하면 이번 회차 판매가 마감돼요.')) { busy = false; return; }
     if (all && !await uiConfirm('남은 번호를 한 번에 모두 뽑을까요?\n마지막 번호가 나오면 바로 당첨금을 줘요.')) { busy = false; return; }
     google.script.run.withSuccessHandler(function (r) {
-      if (!r || !r.success) { busy = false; return alert((r && r.msg) || '뽑지 못했어요.'); }
+      if (!r || !r.success) { busy = false; if (r && r.stale) load(); return alert((r && r.msg) || '뽑지 못했어요.'); }
       x.draw = r.done ? r.result : r.draw; x.open = false; justDrew = !all; render();
       if (!r.done) { busy = false; return; }
       // 마지막 번호까지 다 찬 번호판을 잠깐 보여 준 뒤 큰 결과 화면
       setTimeout(function () { load(function () { busy = false; showFinal(g, r.result); }); }, 1300);
-    }).withFailureHandler(function (e) { busy = false; fail(e); }).drawLottery(cc(), g, all === true, teacher(), me());
+    }).withFailureHandler(function (e) { busy = false; fail(e); }).drawLottery(cc(), g, all === true, teacher(), me(), x.round);
   };
   window.lotCfgSave = function () {
     var o = {}; CFG[game].forEach(function (f) { o[f[0]] = Number(($('lot-c-' + f[0]) || {}).value); });
