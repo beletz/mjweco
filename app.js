@@ -2599,12 +2599,12 @@ function renderCreditMgrGrid(list){
     var up = _creditGradeSettings.filter(function(x){ return Number(x.grade)===Number(g.grade)-1; })[0];
 
     var rejected = pendingStatus==='반려';
-    h += '<div class="cmgr-card'+(hasPending?(rejected?' cmgr-rej':' cmgr-wait'):'')+'" style="background:white;border:1.5px solid #E2E8F0;border-radius:18px;padding:20px;box-shadow:0 3px 12px rgba(0,0,0,0.05);position:relative;font-family:Pretendard,sans-serif;">';
+    h += '<div class="cmgr-card'+(hasPending?(rejected?' cmgr-rej':' cmgr-wait '+(pendingDelta<0?'minus':'plus')):'')+'" style="background:white;border:1.5px solid #E2E8F0;border-radius:18px;padding:20px;box-shadow:0 3px 12px rgba(0,0,0,0.05);position:relative;font-family:Pretendard,sans-serif;">';
 
     // 대기/반려 표시 — 오른쪽 위 동그라미, 위아래로 통통 (theme.css .cmgr-pend)
     if(hasPending){
       var full = (pendingDelta>0?'+':'')+pendingDelta+'점 '+(rejected?'반려됨 — 다시 보고해야 해요':'대통령 보고 대기중');
-      h += '<div class="cmgr-pend'+(rejected?' rej':'')+'" data-key="'+esc(sno+'|'+pendingDelta+'|'+pendingStatus)+'" title="'+esc(full)+'">'+
+      h += '<div class="cmgr-pend '+(rejected?'rej':pendingDelta<0?'minus':'plus')+'" data-key="'+esc(sno+'|'+pendingDelta+'|'+pendingStatus)+'" title="'+esc(full)+'">'+
            '<b>'+(pendingDelta>0?'+':'')+pendingDelta+'</b><small>'+(rejected?'반려':'대기')+'</small></div>';
     }
 
