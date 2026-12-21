@@ -263,17 +263,18 @@ function updateStudent(classCode, studentNo, name, job) {
   } catch(e) { return { success: false, msg: e.message }; }
 }
  
-function deleteStudent(classCode, studentNo) {
+function deleteStudent(classCode, studentNo, toTreasury) {
   try {
     var ss = SpreadsheetApp.getActiveSpreadsheet();
     var sheet = getOrCreateStudentsSheet(ss);
-    var data = sheet.getDataRange().getValues();
     var cc = cleanText(classCode), sno = cleanText(String(studentNo));
+    var left = _studentLeave(ss, cc, sno, true, toTreasury);   // 남은 재산·기록 정리 (#78)
+    var data = sheet.getDataRange().getValues();
     for (var i = data.length-1; i >= 1; i--) {
       if (cleanText(data[i][0])===cc && cleanText(String(data[i][1]))===sno) {
         sheet.deleteRow(i+1);
         try { CacheService.getScriptCache().removeAll(['students_'+cc]); } catch(ce){}
-        return { success: true, msg: "삭제되었습니다." };
+        return { success: true, msg: "삭제되었습니다." + (left && left.total > 0 ? (toTreasury === true ? ' 남은 재산 ' + left.total.toLocaleString() + ' 머니는 국고에 넣었어요.' : ' 남은 재산은 없앴어요.') : '') };
       }
     }
     return { success: false, msg: "학생을 찾을 수 없습니다." };
@@ -2129,13 +2130,15 @@ function executeSmartPayroll(classCode, payrollJson) {
 }
 
 // ── 학생 일괄 삭제 ──
-function bulkDeleteStudents(classCode, studentNos) {
+function bulkDeleteStudents(classCode, studentNos, toTreasury) {
   try {
     var ss = SpreadsheetApp.getActiveSpreadsheet();
     var sheet = getOrCreateStudentsSheet(ss);
-    var data = sheet.getDataRange().getValues();
     var cc = cleanText(classCode);
     var nos = studentNos.map(function(n){ return cleanText(String(n)); });
+    var gone = 0;
+    nos.forEach(function (n) { var l = _studentLeave(ss, cc, n, true, toTreasury); if (l) gone += l.total; });   // 남은 재산·기록 정리 (#78)
+    var data = sheet.getDataRange().getValues();
     var count = 0;
     for (var i = data.length-1; i >= 1; i--) {
       if (cleanText(data[i][0])===cc && nos.indexOf(cleanText(String(data[i][1])))!==-1) {
@@ -2143,7 +2146,7 @@ function bulkDeleteStudents(classCode, studentNos) {
       }
     }
     try { CacheService.getScriptCache().removeAll(['students_'+cc]); } catch(ce){}
-    return { success: true, msg: count+'명이 삭제되었습니다.' };
+    return { success: true, msg: count+'명이 삭제되었습니다.' + (gone > 0 ? (toTreasury === true ? ' 남은 재산 ' + gone.toLocaleString() + ' 머니는 국고에 넣었어요.' : ' 남은 재산은 없앴어요.') : '') };
   } catch(e) { return { success: false, msg: e.message }; }
 }
  
@@ -3494,6 +3497,8 @@ function deleteActivityLog(classCode, rowNo, chk) {
     if (rn < 1 || rn >= tData.length) return { success: false, msg: '기록을 찾을 수 없습니다.' };
     if (cleanText(tData[rn][1]) !== cc) return { success: false, msg: '접근 권한이 없습니다.' };
     if (_rowMoved(tData[rn], chk)) return { success: false, msg: ROW_MOVED_MSG };
+    var linkMsg = _txLinkedMsg(tData[rn]); if (linkMsg) return { success: false, msg: linkMsg };
+    var trBack = _txTreasuryBack(ss, cc, tData[rn]);
 
     var sno     = cleanText(String(tData[rn][2]));
     var income  = Number(tData[rn][4]) || 0;
@@ -3514,7 +3519,7 @@ function deleteActivityLog(classCode, rowNo, chk) {
     tSheet.deleteRow(rn + 1);
     try { CacheService.getScriptCache().removeAll(['students_'+cc]); } catch(ce){}
     SpreadsheetApp.flush();
-    return { success: true, msg: '삭제 완료. 카드 잔액이 자동 복원되었습니다.' };
+    return { success: true, msg: '삭제 완료. 카드 잔액이 자동 복원되었습니다.' + (trBack ? ' 국고에서 ' + trBack.toLocaleString() + ' 머니를 돌려줬어요.' : '') };
   } catch(e) { return { success: false, msg: e.message }; }
 }
 
@@ -3589,6 +3594,206 @@ function _clearSheetForClass(sheetName, classCode, ccColIndex) {
 }
 
 // ── 학급 전체 초기화 (잔액·신용점수·모든 거래/기록 초기화. 설정값·학생명단은 유지) ──
+// ==========================================
+// [백업] 학급 자료 백업·되돌리기 (#78)
+//  exportClassBackup: 이 학급의 모든 시트를 JSON으로 돌려줌 (화면이 파일로 저장)
+//  importClassBackup: 그 파일 내용으로 이 학급 시트를 통째로 바꿈 (공용 시트 Teachers·Classes·SiteSettings는 건드리지 않음)
+//  새 학급 시트를 만들면 BACKUP_SHEETS에도 꼭 추가할 것
+// ==========================================
+var BACKUP_SHEETS = ['Students', 'Transactions', 'Deposits', 'BankSettings', 'DepositCredit', 'Treasury', 'TreasuryMenu', 'TaxUsage',
+  'RealEstate', 'RentDebts', 'SeatMap', 'StockMarket', 'StockHoldings', 'SalaryTable', 'StudentOrder', 'CurrencySettings',
+  'CreditPending', 'CreditGradeSettings', 'CreditCoupons', 'CreditCouponSettings', 'Homework', 'HomeworkStatus', 'HomeworkCreditSettings',
+  'WholesaleItems', 'WholesaleSales', 'WholesaleStock', 'WholesaleCorpTax', 'FineLaw', 'FineRequests', 'Avatars', 'AvatarPrices',
+  'SnackMenu', 'SnackRequests', 'Newsroom', 'DonationSettings', 'MonthSettle', 'Lottery'];
+
+function exportClassBackup(classCode, byTeacher) {
+  try {
+    if (byTeacher !== true) return { success: false, msg: '선생님만 백업할 수 있어요.' };
+    var ss = SpreadsheetApp.getActiveSpreadsheet(), cc = cleanText(classCode), sheets = {}, rows = 0, name = '';
+    BACKUP_SHEETS.forEach(function (n) {
+      var sh = ss.getSheetByName(n); if (!sh) return;
+      var v = sh.getDataRange().getValues();
+      sheets[n] = v.map(function (r) { return r.map(function (c) { return c instanceof Date ? { $d: c.getTime() } : c; }); });
+      rows += Math.max(0, v.length - 1);
+    });
+    var cl = ss.getSheetByName('Classes');
+    if (cl) cl.getDataRange().getValues().forEach(function (r) { if (cleanText(String(r[1])) === cc) name = String(r[0] || ''); });
+    return { success: true, rows: rows, backup: { app: 'smtm-backup', v: 1, classCode: cc, className: name, at: Date.now(), sheets: sheets } };
+  } catch (e) { return { success: false, msg: e.message }; }
+}
+
+function importClassBackup(classCode, backupJson, byTeacher) {
+  try {
+    if (byTeacher !== true) return { success: false, msg: '선생님만 되돌릴 수 있어요.' };
+    var b = typeof backupJson === 'string' ? JSON.parse(backupJson) : backupJson, cc = cleanText(classCode);
+    if (!b || b.app !== 'smtm-backup' || !b.sheets || !b.sheets.Students) return { success: false, msg: '쇼미더머니 나라 백업 파일이 아니에요.' };
+    if (cleanText(String(b.classCode)) !== cc) return { success: false, msg: '다른 학급(' + b.classCode + ')의 백업 파일이에요. 그 학급에서 되돌려 주세요.' };
+    var ss = SpreadsheetApp.getActiveSpreadsheet(), rows = 0;
+    BACKUP_SHEETS.forEach(function (n) {
+      var src = b.sheets[n], sh = ss.getSheetByName(n);
+      if (!src) {   // 백업할 때 없던 시트 → 제목 줄만 남기고 비움
+        if (sh && sh.getLastRow() > 1) sh.deleteRows(2, sh.getLastRow() - 1);
+        return;
+      }
+      if (!sh) sh = ss.insertSheet(n);
+      sh.clearContents();
+      if (!src.length) return;
+      var w = 1; src.forEach(function (r) { w = Math.max(w, r.length); });
+      sh.getRange(1, 1, src.length, w).setValues(src.map(function (r) {
+        var o = r.map(function (c) { return c && typeof c === 'object' && '$d' in c ? new Date(c.$d) : c; });
+        while (o.length < w) o.push('');
+        return o;
+      }));
+      rows += src.length - 1;
+    });
+    try { CacheService.getScriptCache().removeAll(['students_' + cc, 'homework_' + cc, 'hwreport_' + cc]); } catch (ce) {}
+    return { success: true, msg: '백업한 때로 되돌렸어요. (' + rows.toLocaleString() + '줄)' };
+  } catch (e) { return { success: false, msg: e.message }; }
+}
+
+// ==========================================
+// [학생 삭제] 그 번호에 남은 재산·기록 정리 (#78)
+//  정리하지 않으면 같은 번호로 새 학생을 만들 때 예전 재산·기록을 그대로 이어받음
+//  돈(카드 + 은행 + 주식 값)은 toTreasury면 국고 수입으로, 아니면 없어짐
+//  부동산: 주인이면 매물로(세입자 보증금은 남은 돈에서 돌려줌), 세입자면 계약만 끝냄(주인이 맡은 보증금은 주인 카드에서 남은 돈으로)
+// ==========================================
+function _rowsDel(ss, name, ccCol, test) {
+  var sh = ss.getSheetByName(name); if (!sh) return 0;
+  var d = sh.getDataRange().getValues(), n = 0;
+  for (var i = d.length - 1; i >= 1; i--) if (test(d[i], ccCol)) { sh.deleteRow(i + 1); n++; }
+  return n;
+}
+function _studentLeave(ss, cc, sno, apply, toTreasury) {
+  var stuSheet = getOrCreateStudentsSheet(ss), sd = stuSheet.getDataRange().getValues(), si = _stuRowOf(sd, cc, sno);
+  if (si === -1) return null;
+  var r = { sno: sno, name: String(sd[si][2] || ''), card: Number(sd[si][4]) || 0, bank: Number(sd[si][5]) || 0, stock: 0, re: 0, lot: 0, tx: 0 };
+  var mine = function (col) { return function (row, ccCol) { return cleanText(String(row[ccCol || 0])) === cc && cleanText(String(row[col])) === sno; }; };
+  // 주식 값
+  var hs = ss.getSheetByName('StockHoldings'), st = null;
+  if (hs) {
+    var price = {};
+    try { st = _stockLoad(cc); (st.stocks || []).forEach(function (s) { price[s.id] = Number(s.price) || 0; }); } catch (se) {}
+    hs.getDataRange().getValues().forEach(function (row, i) { if (i && mine(1)(row)) r.stock += (Number(row[3]) || 0) * (price[String(row[2])] || 0); });
+  }
+  // 부동산
+  var reSh = ss.getSheetByName('RealEstate'), reData = reSh ? reSh.getDataRange().getValues() : [], back = 0, gotDep = 0;
+  for (var j = 1; j < reData.length; j++) {
+    if (cleanText(reData[j][0]) !== cc) continue;
+    var own = cleanText(String(reData[j][4])) === sno, ten = cleanText(String(reData[j][8])) === sno;
+    if (!own && !ten) continue;
+    r.re++;
+    var dep = Number(reData[j][10]) || 0;
+    if (own && reData[j][8] !== '' && dep > 0) back += dep;   // 세입자에게 돌려줄 보증금
+    if (ten && !own && dep > 0 && reData[j][4] !== '') gotDep += dep;
+  }
+  r.tx = 0;
+  var tSh = ss.getSheetByName('Transactions');
+  if (tSh) tSh.getDataRange().getValues().forEach(function (row, i) { if (i && cleanText(String(row[1])) === cc && cleanText(String(row[2])) === sno) r.tx++; });
+  var lo = ss.getSheetByName('Lottery') ? _lotLoad(ss, cc) : null;
+  if (lo) r.lot = lo.lotto.tickets.concat(lo.pension.tickets, lo.ann).filter(function (t) { return cleanText(String(t.sno)) === sno; }).length;
+  r.total = Math.max(0, r.card + r.bank + r.stock + gotDep - back);
+  if (!apply) return r;
+
+  var today = getTodayStr(), tr = getOrCreateTransSheet(ss), estate = r.card + r.bank + r.stock;
+  // 부동산 정리
+  for (var k = 1; k < reData.length; k++) {
+    if (cleanText(reData[k][0]) !== cc) continue;
+    var o2 = cleanText(String(reData[k][4])) === sno, t2 = cleanText(String(reData[k][8])) === sno, d2 = Number(reData[k][10]) || 0;
+    if (o2) {
+      var tn = cleanText(String(reData[k][8]));
+      if (tn && tn !== sno && d2 > 0) {   // 세입자 보증금 돌려주기
+        var give = Math.min(d2, Math.max(0, estate)), ti = _stuRowOf(stuSheet.getDataRange().getValues(), cc, tn);
+        if (ti !== -1 && give > 0) {
+          var tc = (Number(stuSheet.getRange(ti + 1, 5).getValue()) || 0) + give;
+          stuSheet.getRange(ti + 1, 5).setValue(tc); estate -= give;
+          tr.appendRow([today, cc, tn, '[부동산] ' + reData[k][2] + ' 주인(' + sno + '번)이 떠나 보증금 반환', give, '', tc, '부동산']);
+        }
+      }
+      reSh.getRange(k + 1, 5).setValue('');
+      reSh.getRange(k + 1, 8).setValue('매물');
+      reSh.getRange(k + 1, 9, 1, 8).setValues([['', '', '', '', '', '', '', '']]);
+    } else if (t2) {
+      var on = cleanText(String(reData[k][4]));
+      if (on && d2 > 0) {   // 주인이 맡아 둔 보증금 → 떠나는 학생의 재산으로
+        var oi = _stuRowOf(stuSheet.getDataRange().getValues(), cc, on);
+        if (oi !== -1) {
+          var oc = Number(stuSheet.getRange(oi + 1, 5).getValue()) || 0, take = Math.min(d2, Math.max(0, oc));
+          if (take > 0) {
+            stuSheet.getRange(oi + 1, 5).setValue(oc - take); estate += take;
+            tr.appendRow([today, cc, on, '[부동산] ' + reData[k][2] + ' 세입자(' + sno + '번)가 떠나 보증금 반환', '', take, oc - take, '부동산']);
+          }
+        }
+      }
+      reSh.getRange(k + 1, 8).setValue(on ? '소유' : '매물');
+      reSh.getRange(k + 1, 9, 1, 8).setValues([['', '', '', '', '', '', '', '']]);
+    }
+  }
+  r.total = Math.max(0, estate);
+  // 그 학생의 기록 지우기
+  _rowsDel(ss, 'Transactions', 1, mine(2));
+  ['Deposits', 'StockHoldings', 'CreditPending', 'CreditCoupons', 'Avatars'].forEach(function (n) { _rowsDel(ss, n, 0, mine(1)); });
+  ['HomeworkStatus', 'SnackRequests', 'FineRequests'].forEach(function (n) { _rowsDel(ss, n, 0, mine(2)); });
+  _rowsDel(ss, 'RentDebts', 0, function (row) { return cleanText(String(row[0])) === cc && (cleanText(String(row[2])) === sno || cleanText(String(row[3])) === sno); });
+  if (lo) {
+    var keep = function (t) { return cleanText(String(t.sno)) !== sno; };
+    lo.lotto.tickets = lo.lotto.tickets.filter(keep); lo.pension.tickets = lo.pension.tickets.filter(keep); lo.ann = lo.ann.filter(keep);
+    _lotSave(ss, cc, lo);
+  }
+  if (st && st.tips && st.tips.length) { st.tips = st.tips.filter(function (t) { return cleanText(String(t.sno)) !== sno; }); _stockSave(cc, st); }
+  if (ss.getSheetByName('SeatMap')) {
+    try {
+      var m = _seatLoad(cc);
+      Object.keys(m.assign).forEach(function (q) { if (_sNo(m.assign[q]) === sno) delete m.assign[q]; });
+      m.desks.forEach(function (x) { if (_sNo(x.assignNo) === sno) x.assignNo = ''; });
+      if (m.unseated) m.unseated = m.unseated.filter(function (x) { return _sNo(x) !== sno; });
+      _seatSave(cc, m);
+    } catch (sme) {}
+  }
+  if (toTreasury === true && r.total > 0)
+    getOrCreateTreasurySheet(ss).appendRow([cc, today, '[학생 삭제] ' + sno + '번 ' + r.name + ' 남은 재산', '수입', r.total, '승인', '교사', today]);
+  return r;
+}
+
+// 지우기 전에 보여 줄 남은 재산 (화면의 확인 창용)
+function previewStudentLeave(classCode, studentNos) {
+  try {
+    var ss = SpreadsheetApp.getActiveSpreadsheet(), cc = cleanText(classCode), list = [], total = 0;
+    (studentNos || []).forEach(function (n) {
+      var r = _studentLeave(ss, cc, cleanText(String(n)), false);
+      if (r) { list.push(r); total += r.total; }
+    });
+    return { success: true, list: list, total: total };
+  } catch (e) { return { success: false, msg: e.message }; }
+}
+
+// ==========================================
+// [기록 삭제] 다른 곳과 연결된 거래 기록 (#78)
+//  예금·주식·부동산 같은 기록은 용돈기입장에서 지우면 돈만 돌아오고 예금·주식은 그대로 남음 → 지우거나 금액을 못 바꾸게 막음
+//  세금·기부 기록은 국고와 연결 → 지우면 국고에서 그만큼 지출로 돌려줌
+// ==========================================
+var TX_LINKED = { '예금가입': '🏦 은행', '예금만기': '🏦 은행', '예금중도해지': '🏦 은행', '예금삭제': '🏦 은행', '은행정리': '🏦 은행',
+  '주식매수': '📈 증권회사', '주식매도': '📈 증권회사', '증권정보': '📈 증권회사', '도매구매': '📦 도매상', '도매판매': '📦 도매상', '도매취소': '📦 도매상',
+  '부동산': '🏠 부동산', '복권': '🎫 복권', '아바타': '👕 아바타 꾸미기', '벌금': '🚓 경찰서' };
+function _txLinkedMsg(row) {
+  var w = TX_LINKED[cleanText(String(row[7] || ''))];
+  return w ? '이 기록은 ' + w + ' 기록과 이어져 있어서 여기서 지우거나 금액을 바꿀 수 없어요.\n여기서 바꾸면 돈만 바뀌고 ' + w + ' 기록은 그대로 남아요.\n' + w + ' 화면에서 취소해 주세요.\n(돈만 고쳐야 하면 국민 관리에서 잔액을 직접 고쳐 주세요.)' : '';
+}
+// 세금·기부 기록을 지울 때 국고에서 그만큼 빼기. 국고에 들어간 적 없는 옛 세금 기록이면 빼지 않음
+function _txTreasuryBack(ss, cc, row) {
+  var type = cleanText(String(row[7] || '')), amt = (Number(row[5]) || 0) - (Number(row[4]) || 0);
+  if (amt <= 0 || (type !== '세금' && type !== '기부')) return 0;
+  var day = _msYmd(row[0]), tr = getOrCreateTreasurySheet(ss);
+  if (type === '세금') {
+    var found = tr.getDataRange().getValues().some(function (t, i) {
+      return i && cleanText(String(t[0])) === cc && _msYmd(t[1]) === day && String(t[3]) === '수입' && /^\[세금\]/.test(String(t[2])) && String(t[2]).indexOf('스마트 월급') === -1;
+    });
+    if (!found) return 0;
+  }
+  var today = getTodayStr();
+  tr.appendRow([cc, today, '[' + (type === '세금' ? '세금 환급' : '기부 취소') + '] ' + row[2] + '번 · ' + String(row[3] || '').slice(0, 30), '지출', amt, '승인', '교사', today]);
+  return amt;
+}
+
 function resetClassEconomy(classCode) {
   try {
     var ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -3695,6 +3900,13 @@ function deleteWholesaleSale(classCode, studentNo, saleIndex, chk) {
     var unitPrice   = Number(row[5]) || 0;
     var quantity    = Number(row[6]) || 0;
     var total       = Number(row[7]) || 0;
+
+    // 판매자(학생)가 판 돈을 이미 써 버렸으면 취소하면 마이너스가 됨 → 막음 (#78)
+    if (sno) {
+      var si0 = _stuRowOf(stuData, cc, sno), sc0 = si0 === -1 ? 0 : Number(stuData[si0][4]) || 0;
+      if (si0 !== -1 && sc0 < total)
+        return { success: false, msg: '판매자(' + sno + '번)의 카드에 ' + sc0.toLocaleString() + ' 머니밖에 없어서 판매 금액 ' + total.toLocaleString() + ' 머니를 돌려받을 수 없어요.\n판매자가 돈을 더 모은 뒤 취소하거나, 선생님이 국민 관리에서 잔액을 직접 고쳐 주세요.' };
+    }
 
     // ── 구매자 잔액 복원 (환불) ──
     for (var b = 1; b < stuData.length; b++) {
@@ -4667,6 +4879,9 @@ function editStudentTx(classCode, rowNo, studentNo, memo, income, expense, chk) 
       return { success: false, msg: '기록을 찾을 수 없어요. 화면을 새로고침한 뒤 다시 해 주세요.' };
     if (_rowMoved(tData[rn], chk)) return { success: false, msg: ROW_MOVED_MSG };
     var m = String(memo == null ? '' : memo).trim();
+    var inc0 = income === '' || income == null ? 0 : parseInt(income), exp0 = expense === '' || expense == null ? 0 : parseInt(expense);
+    var linked = _txLinkedMsg(tData[rn]) || (/^(세금|기부)$/.test(cleanText(String(tData[rn][7] || ''))) ? '세금·기부 기록은 국고와 이어져 있어서 금액을 바꿀 수 없어요. 지운 뒤 다시 매겨 주세요.' : '');
+    if (linked && (inc0 !== (Number(tData[rn][4]) || 0) || exp0 !== (Number(tData[rn][5]) || 0))) return { success: false, msg: linked };
     if (!m) return { success: false, msg: '내역을 적어 주세요.' };
     var inc = income === '' || income == null ? 0 : parseInt(income), exp = expense === '' || expense == null ? 0 : parseInt(expense);
     if (isNaN(inc) || isNaN(exp) || inc < 0 || exp < 0) return { success: false, msg: '수입·지출은 0 이상의 숫자로 적어 주세요.' };
@@ -4694,6 +4909,8 @@ function deleteStudentTx(classCode, rowNo, studentNo, chk) {
     if (!(rn >= 1 && rn < tData.length) || cleanText(tData[rn][1]) !== cc || cleanText(String(tData[rn][2])) !== sno)
       return { success: false, msg: '기록을 찾을 수 없어요. 화면을 새로고침한 뒤 다시 해 주세요.' };
     if (_rowMoved(tData[rn], chk)) return { success: false, msg: ROW_MOVED_MSG };
+    var linkMsg = _txLinkedMsg(tData[rn]); if (linkMsg) return { success: false, msg: linkMsg };
+    var trBack = _txTreasuryBack(ss, cc, tData[rn]);
     var net = (Number(tData[rn][4]) || 0) - (Number(tData[rn][5]) || 0);
     var si = _stuRowOf(stuData, cc, sno);
     var newCard = si === -1 ? null : (Number(stuData[si][4]) || 0) - net;
@@ -4701,7 +4918,7 @@ function deleteStudentTx(classCode, rowNo, studentNo, chk) {
     if (si !== -1 && net) stuSheet.getRange(si + 1, 5).setValue(newCard);
     tSheet.deleteRow(rn + 1);
     try { CacheService.getScriptCache().removeAll(['students_' + cc]); } catch (ce) {}
-    return { success: true, newCard: newCard, msg: '기록을 지웠어요.' + (net ? ' 카드 잔액이 ' + (-net > 0 ? '+' : '') + (-net).toLocaleString() + ' 머니 바뀌었어요.' : '') };
+    return { success: true, newCard: newCard, msg: '기록을 지웠어요.' + (net ? ' 카드 잔액이 ' + (-net > 0 ? '+' : '') + (-net).toLocaleString() + ' 머니 바뀌었어요.' : '') + (trBack ? ' 국고에서 ' + trBack.toLocaleString() + ' 머니를 돌려줬어요.' : '') };
   } catch (e) { return { success: false, msg: e.message }; }
   finally { lock.releaseLock(); }
 }
@@ -4925,22 +5142,25 @@ function bulkDeleteActivityLogs(classCode, itemsJson) {
     var stuSheet = getOrCreateStudentsSheet(ss), stuData = stuSheet.getDataRange().getValues();
     var stuRow = {}, card = {};
     for (var k = 1; k < stuData.length; k++) if (cleanText(stuData[k][0]) === cc) { var no = cleanText(String(stuData[k][1])); stuRow[no] = k + 1; card[no] = Number(stuData[k][4]) || 0; }
-    var rows = [], skipped = 0, seen = {}, changed = {};
+    var rows = [], skipped = 0, seen = {}, changed = {}, linked = 0, trBack = 0;
     items.forEach(function (it) {
       var rn = parseInt(it && it.rowNo);
       if (!(rn >= 1 && rn < tData.length) || seen[rn]) { skipped++; return; }
       var row = tData[rn];
       if (cleanText(row[1]) !== cc || cleanText(String(row[2])) !== cleanText(String(it.sno)) || String(row[3] || '') !== String(it.memo == null ? '' : it.memo)) { skipped++; return; }
-      seen[rn] = 1; rows.push(rn);
+      if (_txLinkedMsg(row)) { linked++; return; }   // 예금·주식 등과 이어진 기록은 건너뜀 (#78)
+      seen[rn] = 1; rows.push(rn); trBack += _txTreasuryBack(ss, cc, row);
       var sno = cleanText(String(row[2])), net = (Number(row[4]) || 0) - (Number(row[5]) || 0);
       if (net && stuRow[sno]) { card[sno] -= net; changed[sno] = 1; }
     });
-    if (!rows.length) return { success: false, msg: '지울 수 있는 기록이 없어요. 새로고침한 뒤 다시 골라 주세요.' };
+    if (!rows.length) return { success: false, msg: linked ? '고른 기록이 모두 예금·주식·부동산 등과 이어진 기록이라 여기서 지울 수 없어요. 그 화면에서 취소해 주세요.' : '지울 수 있는 기록이 없어요. 새로고침한 뒤 다시 골라 주세요.' };
     Object.keys(changed).forEach(function (no) { stuSheet.getRange(stuRow[no], 5).setValue(card[no]); });
     rows.sort(function (a, b) { return b - a; }).forEach(function (rn) { tSheet.deleteRow(rn + 1); });
     try { CacheService.getScriptCache().removeAll(['students_' + cc]); } catch (ce) {}
     return { success: true, deleted: rows.length, skipped: skipped,
              msg: rows.length + '개 기록을 지웠어요.' + (Object.keys(changed).length ? ' 학생 ' + Object.keys(changed).length + '명의 카드 잔액을 되돌렸어요.' : '') +
+                  (trBack ? ' 국고에서 ' + trBack.toLocaleString() + ' 머니를 돌려줬어요.' : '') +
+                  (linked ? '\n(' + linked + '개는 예금·주식·부동산 등과 이어진 기록이라 건너뛰었어요. 그 화면에서 취소해 주세요.)' : '') +
                   (skipped ? '\n(' + skipped + '개는 그사이 바뀌어 건너뛰었어요.)' : '') };
   } catch (e) { return { success: false, msg: e.message }; }
   finally { lock.releaseLock(); }

@@ -437,8 +437,84 @@ function doUpdate(sno){
 }
 
 async function doDel(sno){
-  if(!await uiConfirm(sno+'번 학생을 삭제할까요?'))return;
-  google.script.run.withSuccessHandler(function(r){showToast(r.success?'🗑️ '+r.msg:'⚠️ '+r.msg);if(r.success)loadList();}).deleteStudent(_adminCC,sno);
+  var c=await confirmStudentLeave([sno]); if(!c) return;
+  showLoading();
+  google.script.run.withSuccessHandler(function(r){hideLoading();showToast(r.success?'🗑️ '+r.msg:'⚠️ '+r.msg);if(r.success)loadList();})
+  .withFailureHandler(function(e){ hideLoading(); alert('오류: '+e.message); }).deleteStudent(_adminCC,sno,c.toTreasury);
+}
+// ============================================================
+// 💾 학급 자료 백업·되돌리기 (#78) — 서버: exportClassBackup · importClassBackup
+// ============================================================
+function _backupName(b){
+  var d=new Date(b.at), p=function(n){ return ('0'+n).slice(-2); };
+  var who=String(b.className||b.classCode||'학급').replace(/[\\/:*?"<>|\s]+/g,'_');
+  return '쇼미더머니_'+who+'_'+d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'_'+p(d.getHours())+p(d.getMinutes())+'.json';
+}
+// 지금 학급 자료를 파일로 내려받음. done(성공여부, 파일이름)
+function backupDownload(done){
+  google.script.run.withSuccessHandler(function(r){
+    if(!r||!r.success){ if(done) done(false); return alert('⚠️ 백업하지 못했어요.\n\n'+((r&&r.msg)||'')); }
+    var name=_backupName(r.backup), a=document.createElement('a');
+    a.href=URL.createObjectURL(new Blob([JSON.stringify(r.backup)],{type:'application/json'}));
+    a.download=name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function(){ URL.revokeObjectURL(a.href); }, 10000);
+    if(done) done(true, name);
+  }).withFailureHandler(function(e){ if(done) done(false); alert('⚠️ 백업하지 못했어요.\n\n'+e.message); })
+  .exportClassBackup(_adminCC, _isTeacher===true);
+}
+function doBackupSave(){
+  if(!_adminCC) return alert('학급을 먼저 선택해 주세요.');
+  showLoading();
+  backupDownload(function(ok, name){ hideLoading(); if(ok) showToast('💾 백업 파일을 저장했어요 ('+name+')', 4500); });
+}
+function doBackupPick(){ var f=$('backup-file'); if(!f) return; f.value=''; f.click(); }
+async function doBackupRestore(input){
+  var file=input.files&&input.files[0]; if(!file) return;
+  var b=null;
+  try{ b=JSON.parse(await file.text()); }catch(e){}
+  if(!b||b.app!=='smtm-backup'||!b.sheets) return alert('⚠️ 쇼미더머니 나라 백업 파일이 아니에요.\n\n"백업 파일 저장"으로 받은 .json 파일을 골라 주세요.');
+  if(String(ssmNormCC(b.classCode))!==String(ssmNormCC(_adminCC))) return alert('⚠️ 다른 학급('+b.classCode+')의 백업 파일이에요.\n\n지금 학급('+_adminCC+')의 백업 파일을 골라 주세요.');
+  var when=new Date(b.at).toLocaleString('ko-KR'), stu=Math.max(0,(b.sheets.Students||[]).length-1), tx=Math.max(0,(b.sheets.Transactions||[]).length-1);
+  if(!await uiConfirm('[백업에서 되돌리기]\n\n파일: '+file.name+'\n백업한 때: '+when+'\n학생 '+stu+'명 · 거래 기록 '+tx+'줄\n\n학급의 모든 자료(잔액·기록·예금·주식·부동산·설정)가 이 백업을 저장한 때로 돌아가요.\n그 뒤에 생긴 기록은 사라져요.\n\n되돌릴까요?')) return;
+  if(!await uiConfirm('❗ 마지막 확인이에요.\n\n되돌리기 전에 지금 상태도 백업 파일로 한 번 더 저장해 둘게요.\n(잘못 골랐으면 그 파일로 다시 되돌리면 돼요)\n\n정말 되돌릴까요?')) return;
+  showLoading();
+  backupDownload(function(ok){
+    if(!ok){ hideLoading(); return; }   // 지금 상태를 못 저장했으면 되돌리지 않음
+    google.script.run.withSuccessHandler(function(r){
+      hideLoading();
+      if(!r||!r.success) return alert('⚠️ 되돌리지 못했어요.\n\n'+((r&&r.msg)||''));
+      showToast('✅ '+r.msg, 4500);
+      if(typeof loadFullLog==='function') loadFullLog();
+      loadList(); refreshMasterPendingBadges();
+    }).withFailureHandler(function(e){ hideLoading(); alert('⚠️ 되돌리지 못했어요.\n\n'+e.message); })
+    .importClassBackup(_adminCC, JSON.stringify(b), _isTeacher===true);
+  });
+}
+
+// ── 학생 삭제 전: 남은 재산을 보여 주고, 남은 돈을 국고에 넣을지 물어봄 (#78). 취소하면 null ──
+async function confirmStudentLeave(snos){
+  showLoading();
+  var r=await new Promise(function(ok){
+    google.script.run.withSuccessHandler(ok).withFailureHandler(function(e){ ok({success:false,msg:e.message}); }).previewStudentLeave(_adminCC, snos);
+  });
+  hideLoading();
+  if(!r||!r.success){ alert('⚠️ '+((r&&r.msg)||'학생 정보를 불러오지 못했어요.')); return null; }
+  if(!r.list.length){ alert('⚠️ 지울 학생을 찾지 못했어요. 새로고침해 주세요.'); return null; }
+  var won=function(n){ return Number(n||0).toLocaleString(); };
+  var lines=r.list.map(function(s){
+    var p=[];
+    if(s.card) p.push('카드 '+won(s.card));
+    if(s.bank) p.push('예금 '+won(s.bank));
+    if(s.stock) p.push('주식 '+won(s.stock));
+    if(s.re) p.push('부동산 '+s.re+'개');
+    if(s.lot) p.push('복권·연금 '+s.lot+'장');
+    return s.sno+'번 '+(s.name||'')+(p.length?' : '+p.join(' · '):' : 남은 재산 없음');
+  });
+  if(!await uiConfirm('[학생 '+r.list.length+'명 삭제]\n\n'+lines.slice(0,12).join('\n')+(lines.length>12?'\n… 외 '+(lines.length-12)+'명':'')+
+    '\n\n학생과 함께 그 학생의 거래 기록·예금·주식·복권·신청 기록도 지워져요.\n가진 부동산은 매물로 돌아가요.\n그래서 같은 번호로 새 학생을 만들어도 예전 기록을 이어받지 않아요.\n\n💡 걱정되면 먼저 전체 로그 → 💾 백업 파일 저장을 눌러 두세요.\n\n삭제할까요?')) return null;
+  var toT=false;
+  if(r.total>0) toT=await uiConfirm('[남은 재산 '+won(r.total)+' 머니]\n\n지우는 학생에게 남은 돈(카드·예금·주식 값)을 우리 반 국고에 넣을까요?\n\n확인 → 국고에 넣기\n취소 → 그냥 없애기');
+  return { toTreasury: toT };
 }
 
 // ============================================================
@@ -4558,7 +4634,7 @@ async function doDelSelected(){
   var selected=[];
   document.querySelectorAll('.stu-check:checked').forEach(function(cb){ selected.push(cb.value); });
   if(!selected.length) return alert('삭제할 학생을 선택해 주세요.');
-  if(!await uiConfirm(selected.length+'명의 학생을 삭제하시겠습니까?\n이 작업은 되돌릴 수 없습니다.')) return;
+  var c=await confirmStudentLeave(selected); if(!c) return;
   showLoading();
   google.script.run
     .withSuccessHandler(function(r){
@@ -4567,7 +4643,7 @@ async function doDelSelected(){
       if(r.success){ var h=$('check-all-header'); if(h) h.checked=false; loadList(); }
     })
     .withFailureHandler(function(err){ hideLoading(); alert('오류: '+err.message); })
-    .bulkDeleteStudents(_adminCC, selected);
+    .bulkDeleteStudents(_adminCC, selected, c.toTreasury);
 }
 
 // 접속 코드 직접 저장
@@ -5390,9 +5466,11 @@ async function doResetClassEconomy(){
     '계속하시겠습니까?'
   )) return;
 
-  if(!await uiConfirm('❗ 마지막 확인입니다.\n\n이 작업은 되돌릴 수 없습니다.\n정말 학급을 처음 상태로 초기화하시겠습니까?')) return;
+  if(!await uiConfirm('❗ 마지막 확인입니다.\n\n초기화하기 전에 지금 상태를 백업 파일로 저장해 둘게요.\n(잘못 눌렀으면 그 파일로 💾 백업에서 되돌리기를 하면 돼요)\n\n정말 학급을 처음 상태로 초기화하시겠습니까?')) return;
 
   showLoading();
+  var saved=await new Promise(function(ok){ backupDownload(function(s){ ok(s); }); });
+  if(!saved){ hideLoading(); return; }   // 백업을 못 했으면 초기화하지 않음
   google.script.run
     .withSuccessHandler(function(r){
       hideLoading();

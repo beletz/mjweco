@@ -1727,3 +1727,7 @@ body:has(#view-master-dashboard.active) ::-webkit-scrollbar-thumb{ border-color:
   .bank-list-panel>div{flex-wrap:wrap}
   .sc [style*="color:#92400E"]{overflow-wrap:anywhere}
 }
+
+/* 💾 학급 자료 백업 (#78) */
+.bk-card .bk-btns{display:flex;gap:10px;flex-wrap:wrap}
+.bk-card .bk-btns .btn{font-size:16px;padding:12px 20px}

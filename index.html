@@ -993,6 +993,17 @@
 <!-- FULL LOG PANEL -->
 <div class="md-panel" id="md-fulllog">
 
+  <!-- 💾 학급 자료 백업 (#78, app.js doBackupSave · doBackupRestore) -->
+  <div class="sc bk-card">
+    <div class="st"><i class="fa-solid fa-floppy-disk" style="color:var(--blue);"></i> 학급 자료 백업</div>
+    <div class="info-box">💡 지금 학급의 모든 자료(잔액·기록·예금·주식·부동산·설정)를 파일 하나로 저장해요. 실수로 지우거나 초기화했을 때 그 파일로 되돌릴 수 있어요.<br>한 달에 한 번, 그리고 학기 말에 꼭 저장해 두세요. 학급 전체 초기화를 누르면 자동으로 먼저 저장돼요.</div>
+    <div class="bk-btns">
+      <button class="btn btn-green" onclick="doBackupSave()"><i class="fa-solid fa-download"></i> 백업 파일 저장</button>
+      <button class="btn btn-outline" onclick="doBackupPick()"><i class="fa-solid fa-clock-rotate-left"></i> 백업에서 되돌리기</button>
+      <input type="file" id="backup-file" accept=".json,application/json" style="display:none;" onchange="doBackupRestore(this)">
+    </div>
+  </div>
+
   <!-- 상단 요약 카드 -->
   <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:20px;">
     <div style="background:linear-gradient(135deg,#1E293B,#334155);border-radius:18px;padding:22px 24px;color:white;box-shadow:0 6px 20px rgba(30,41,59,0.25);">
