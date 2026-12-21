@@ -1322,9 +1322,7 @@ function chargeFine(classCode, studentNo, reason, amount) {
     var newCard = cardBalance - amt;
     stuSheet.getRange(stuRowIdx,5).setValue(newCard);
     tSheet.appendRow([getTodayStr(), cc, sno, '[벌금] '+(reason||'규정위반'), '', amt, newCard, '벌금']);
-    var insMsg = _insFinePaid(ss, cc, sno, amt, [getTodayStr(), cc, sno, '[벌금] '+(reason||'규정위반')]);   // 🛡️ 벌금 보험 (#79)
-    if (insMsg) newCard = Number(stuSheet.getRange(stuRowIdx,5).getValue()) || 0;
-
+ 
     try { CacheService.getScriptCache().removeAll(['students_'+cc]); } catch(ce){}
  
     // ★ 신용점수는 즉시 차감하지 않고, 신용등급관리위원회 "대기" 큐에 -5점 등록
@@ -1332,7 +1330,7 @@ function chargeFine(classCode, studentNo, reason, amount) {
  
     return {
       success: true,
-      msg: "벌금 부과 완료! 신용등급관리위원회에 -5점이 대기 등록되었습니다." + insMsg,
+      msg: "벌금 부과 완료! 신용등급관리위원회에 -5점이 대기 등록되었습니다.",
       newCard: newCard,
       pendingDelta: (pend && pend.delta) || -5
     };
@@ -3597,259 +3595,6 @@ function _clearSheetForClass(sheetName, classCode, ccColIndex) {
 
 // ── 학급 전체 초기화 (잔액·신용점수·모든 거래/기록 초기화. 설정값·학생명단은 유지) ──
 // ==========================================
-// [보험] 🛡️ 보험 상품 (#79)
-//  - 학생이 용돈기입장 → 🛡️ 나의 보험에서 직접 가입. 보험료(1주 값 × 주 수)는 가입할 때 한 번에 내고 국고 수입이 됨
-//  - 🚓 벌금형(kind 'fine'): 보장 기간에 벌금을 내면 벌금의 rate%(최대 max)를 국고에서 자동으로 돌려줌
-//  - 📝 청구형(kind 'claim'): 학생이 사유를 적어 청구 → 은행청장이나 선생님이 승인하면 payout을 국고에서 줌
-//  - times: 한 번 가입한 동안 받을 수 있는 최대 횟수
-//  - 상품(이름·보험료·보장)은 선생님만 바꿈. 학생 거래 기록 구분: 보험료 '보험'(정산의 인정 소비), 보험금 '보험금'
-//  - 저장: 시트 Insurance [학급코드, JSON {products, subs, claims, pays}]
-// ==========================================
-var INS_DEFAULT = [
-  { id: 'fine', emoji: '🚓', name: '벌금 보험', kind: 'fine', premium: 30, rate: 50, max: 100, payout: 0, times: 3, on: true,
-    desc: '벌금을 내면 벌금의 절반을 보험금으로 돌려받아요. (한 번에 최대 100 머니)' },
-  { id: 'lost', emoji: '🎒', name: '분실·파손 보험', kind: 'claim', premium: 20, rate: 0, max: 0, payout: 150, times: 1, on: true,
-    desc: '학용품을 잃어버리거나 망가졌을 때 청구하면, 은행에서 확인하고 보험금을 줘요.' },
-  { id: 'health', emoji: '🤒', name: '건강 보험', kind: 'claim', premium: 20, rate: 0, max: 0, payout: 200, times: 2, on: true,
-    desc: '아파서 결석·조퇴한 날 청구하면, 그날 못 번 돈을 보상해 줘요.' }
-];
-function _insSheet(ss) {
-  var sh = ss.getSheetByName('Insurance');
-  if (!sh) { sh = ss.insertSheet('Insurance'); sh.appendRow(['학급코드', '보험JSON']); }
-  return sh;
-}
-function _insLoad(ss, cc) {
-  var d = _insSheet(ss).getDataRange().getValues(), o = null;
-  for (var i = 1; i < d.length; i++) if (cleanText(d[i][0]) === cc) { try { o = JSON.parse(String(d[i][1] || '{}')); } catch (e) {} break; }
-  o = o || {};
-  o.products = Array.isArray(o.products) && o.products.length ? o.products : JSON.parse(JSON.stringify(INS_DEFAULT));
-  o.subs = o.subs || []; o.claims = o.claims || []; o.pays = o.pays || [];
-  return o;
-}
-function _insSave(ss, cc, o) {
-  var sh = _insSheet(ss), d = sh.getDataRange().getValues(), json = JSON.stringify(o);
-  for (var i = 1; i < d.length; i++) if (cleanText(d[i][0]) === cc) { sh.getRange(i + 1, 2).setValue(json); return; }
-  sh.appendRow([cc, json]);
-}
-function _insId(p) { return p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
-function _insActive(s, today) { return s.end >= today; }
-function _insStu(ss, cc, sno) {
-  var sh = getOrCreateStudentsSheet(ss), d = sh.getDataRange().getValues(), i = _stuRowOf(d, cc, sno);
-  return i === -1 ? null : { sh: sh, row: i + 1, name: String(d[i][2] || ''), job: String(d[i][3] || ''), card: Number(d[i][4]) || 0 };
-}
-// 보험금 주기: 학생 카드 +, 거래 기록, 국고 지출
-function _insPay(ss, cc, st, sno, amt, memo) {
-  var nc = st.card + amt, today = getTodayStr();
-  st.sh.getRange(st.row, 5).setValue(nc); st.card = nc;
-  getOrCreateTransSheet(ss).appendRow([today, cc, sno, '[보험금] ' + memo, amt, '', nc, '보험금']);
-  getOrCreateTreasurySheet(ss).appendRow([cc, today, '[보험금] ' + sno + '번 ' + st.name + ' · ' + memo, '지출', amt, '승인', '', today]);
-  return nc;
-}
-
-function getInsurance(classCode, studentNo, desk) {
-  try {
-    var ss = SpreadsheetApp.getActiveSpreadsheet(), cc = cleanText(classCode), sno = cleanText(String(studentNo || '')), o = _insLoad(ss, cc), today = getTodayStr();
-    var names = {}, sd = getOrCreateStudentsSheet(ss).getDataRange().getValues();
-    for (var i = 1; i < sd.length; i++) if (cleanText(sd[i][0]) === cc) names[cleanText(String(sd[i][1]))] = String(sd[i][2] || '');
-    var view = function (s) { return { id: s.id, sno: s.sno, name: names[s.sno] || '', pid: s.pid, title: s.title, emoji: s.emoji, kind: s.kind, start: s.start, end: s.end, weeks: s.weeks, cost: s.cost, used: s.used, times: s.times, active: _insActive(s, today) }; };
-    var r = { success: true, today: today, products: o.products,
-      mine: sno ? o.subs.filter(function (s) { return s.sno === sno; }).map(view).reverse() : [],
-      myClaims: sno ? o.claims.filter(function (c) { return c.sno === sno; }).slice(-20).reverse() : [] };
-    if (desk) {
-      r.subs = o.subs.filter(function (s) { return _insActive(s, today); }).map(view);
-      r.claims = o.claims.slice(-60).reverse().map(function (c) { var x = JSON.parse(JSON.stringify(c)); x.name = names[c.sno] || ''; return x; });
-      r.stats = { premiums: o.subs.reduce(function (a, s) { return a + (Number(s.cost) || 0); }, 0),
-                  paid: o.pays.reduce(function (a, p) { return a + (p.back ? 0 : Number(p.amt) || 0); }, 0), count: o.subs.length };
-    }
-    return r;
-  } catch (e) { return { success: false, msg: e.message }; }
-}
-
-function buyInsurance(classCode, studentNo, productId, weeks) {
-  var lock = LockService.getScriptLock();
-  try {
-    lock.waitLock(5000);
-    var ss = SpreadsheetApp.getActiveSpreadsheet(), cc = cleanText(classCode), sno = cleanText(String(studentNo || '')), o = _insLoad(ss, cc), today = getTodayStr();
-    var p = o.products.filter(function (x) { return x.id === String(productId); })[0];
-    if (!p || !p.on) return { success: false, msg: '지금은 가입할 수 없는 보험이에요. 새로고침해 주세요.' };
-    var w = parseInt(weeks);
-    if (!(w >= 1 && w <= 4)) return { success: false, msg: '보장 기간은 1~4주 중에서 골라 주세요.' };
-    if (o.subs.some(function (s) { return s.sno === sno && s.pid === p.id && _insActive(s, today); })) return { success: false, msg: p.name + '에 이미 가입되어 있어요. 보장이 끝난 뒤 다시 가입할 수 있어요.' };
-    var st = _insStu(ss, cc, sno);
-    if (!st) return { success: false, msg: sno + '번 학생을 찾을 수 없어요.' };
-    var cost = (Number(p.premium) || 0) * w;
-    if (st.card < cost) return { success: false, msg: '카드 잔액이 모자라요. (카드 ' + st.card.toLocaleString() + ' / 보험료 ' + cost.toLocaleString() + ' 머니)' };
-    var nc = st.card - cost, end = _msAdd(today, w * 7 - 1);
-    st.sh.getRange(st.row, 5).setValue(nc);
-    getOrCreateTransSheet(ss).appendRow([today, cc, sno, '[보험] ' + p.emoji + ' ' + p.name + ' ' + w + '주 가입 (~' + end + ')', '', cost, nc, '보험']);
-    if (cost > 0) getOrCreateTreasurySheet(ss).appendRow([cc, today, '[보험료] ' + sno + '번 ' + st.name + ' · ' + p.name + ' ' + w + '주', '수입', cost, '승인', sno, today]);
-    o.subs.push({ id: _insId('s'), sno: sno, pid: p.id, title: p.name, emoji: p.emoji, kind: p.kind, rate: p.rate, max: p.max, payout: p.payout,
-                  times: Number(p.times) || 1, used: 0, start: today, end: end, weeks: w, cost: cost, at: Date.now() });
-    _insSave(ss, cc, o);
-    try { CacheService.getScriptCache().removeAll(['students_' + cc]); } catch (ce) {}
-    return { success: true, newCard: nc, msg: p.emoji + ' ' + p.name + ' 가입 완료!\n보험료 ' + cost.toLocaleString() + ' 머니 · ' + end + '까지 보장돼요.' };
-  } catch (e) { return { success: false, msg: e.message }; }
-  finally { lock.releaseLock(); }
-}
-
-function claimInsurance(classCode, studentNo, subId, reason) {
-  var lock = LockService.getScriptLock();
-  try {
-    lock.waitLock(5000);
-    var ss = SpreadsheetApp.getActiveSpreadsheet(), cc = cleanText(classCode), sno = cleanText(String(studentNo || '')), o = _insLoad(ss, cc), today = getTodayStr();
-    var s = o.subs.filter(function (x) { return x.id === String(subId) && x.sno === sno; })[0];
-    if (!s) return { success: false, msg: '가입한 보험을 찾을 수 없어요. 새로고침해 주세요.' };
-    if (s.kind !== 'claim') return { success: false, msg: '이 보험은 청구하지 않아도 벌금을 내면 자동으로 보험금이 들어와요.' };
-    if (!_insActive(s, today)) return { success: false, msg: '보장 기간(' + s.end + '까지)이 끝났어요.' };
-    if (s.used >= s.times) return { success: false, msg: '이번 가입 기간에 받을 수 있는 횟수(' + s.times + '번)를 다 썼어요.' };
-    if (o.claims.some(function (c) { return c.subId === s.id && c.status === '대기'; })) return { success: false, msg: '이미 청구해서 기다리는 중이에요. 은행의 결과를 기다려 주세요.' };
-    var why = String(reason == null ? '' : reason).trim().slice(0, 60);
-    if (!why) return { success: false, msg: '무슨 일이 있었는지 적어 주세요.' };
-    o.claims.push({ id: _insId('c'), sno: sno, subId: s.id, pid: s.pid, title: s.title, emoji: s.emoji, why: why, amt: Number(s.payout) || 0, status: '대기', at: today });
-    _insSave(ss, cc, o);
-    return { success: true, msg: s.emoji + ' ' + s.title + ' 보험금을 청구했어요.\n은행에서 확인하면 ' + (Number(s.payout) || 0).toLocaleString() + ' 머니가 들어와요.' };
-  } catch (e) { return { success: false, msg: e.message }; }
-  finally { lock.releaseLock(); }
-}
-
-function cancelInsuranceClaim(classCode, studentNo, claimId) {
-  try {
-    var ss = SpreadsheetApp.getActiveSpreadsheet(), cc = cleanText(classCode), sno = cleanText(String(studentNo || '')), o = _insLoad(ss, cc);
-    var c = o.claims.filter(function (x) { return x.id === String(claimId) && x.sno === sno; })[0];
-    if (!c) return { success: false, msg: '청구를 찾을 수 없어요.' };
-    if (c.status !== '대기') return { success: false, msg: '이미 ' + c.status + '된 청구예요.' };
-    c.status = '취소'; c.doneAt = getTodayStr();
-    _insSave(ss, cc, o);
-    return { success: true, msg: '청구를 취소했어요.' };
-  } catch (e) { return { success: false, msg: e.message }; }
-}
-
-// 은행청장이나 선생님이 청구를 승인·반려
-function decideInsuranceClaim(classCode, claimId, approve, note, byTeacher, operatorNo) {
-  var lock = LockService.getScriptLock();
-  try {
-    lock.waitLock(5000);
-    var ss = SpreadsheetApp.getActiveSpreadsheet(), cc = cleanText(classCode), o = _insLoad(ss, cc);
-    if (byTeacher !== true) {
-      var op = _insStu(ss, cc, cleanText(String(operatorNo || '')));
-      if (!op || String(op.job).split(/\s*,\s*/).indexOf('은행청장') === -1) return { success: false, msg: '은행청장이나 선생님만 처리할 수 있어요.' };
-      if (cleanText(String(operatorNo)) === '') return { success: false, msg: '은행청장이나 선생님만 처리할 수 있어요.' };
-    }
-    var c = o.claims.filter(function (x) { return x.id === String(claimId); })[0];
-    if (!c) return { success: false, msg: '청구를 찾을 수 없어요. 새로고침해 주세요.' };
-    if (c.status !== '대기') return { success: false, msg: '이미 ' + c.status + '된 청구예요.' };
-    if (byTeacher !== true && cleanText(String(operatorNo)) === c.sno) return { success: false, msg: '내 청구는 내가 처리할 수 없어요. 선생님께 부탁해 주세요.' };
-    var by = byTeacher === true ? '선생님' : cleanText(String(operatorNo)) + '번';
-    c.doneAt = getTodayStr(); c.by = by; c.note = String(note == null ? '' : note).trim().slice(0, 60);
-    if (!approve) { c.status = '반려'; _insSave(ss, cc, o); return { success: true, msg: c.sno + '번의 ' + c.title + ' 청구를 반려했어요.' }; }
-    var s = o.subs.filter(function (x) { return x.id === c.subId; })[0];
-    if (!s) return { success: false, msg: '가입 기록을 찾을 수 없어요.' };
-    if (s.used >= s.times) return { success: false, msg: '이 학생은 이번 가입 기간에 받을 수 있는 횟수를 다 썼어요. 반려해 주세요.' };
-    var st = _insStu(ss, cc, c.sno);
-    if (!st) return { success: false, msg: c.sno + '번 학생을 찾을 수 없어요.' };
-    var nc = _insPay(ss, cc, st, c.sno, c.amt, c.emoji + ' ' + c.title + ' · ' + c.why);
-    s.used++; c.status = '승인';
-    o.pays.push({ id: _insId('p'), sno: c.sno, subId: s.id, amt: c.amt, why: c.why, at: c.doneAt });
-    _insSave(ss, cc, o);
-    try { CacheService.getScriptCache().removeAll(['students_' + cc]); } catch (ce) {}
-    return { success: true, newCard: nc, msg: c.sno + '번 ' + st.name + '에게 보험금 ' + c.amt.toLocaleString() + ' 머니를 줬어요. (국고에서 지출)' };
-  } catch (e) { return { success: false, msg: e.message }; }
-  finally { lock.releaseLock(); }
-}
-
-// 선생님: 잘못 가입한 보험 취소 (보험금을 받은 적 없을 때만, 보험료는 국고에서 돌려줌)
-function cancelInsuranceSub(classCode, subId, byTeacher) {
-  var lock = LockService.getScriptLock();
-  try {
-    lock.waitLock(5000);
-    if (byTeacher !== true) return { success: false, msg: '가입 취소는 선생님만 할 수 있어요.' };
-    var ss = SpreadsheetApp.getActiveSpreadsheet(), cc = cleanText(classCode), o = _insLoad(ss, cc), today = getTodayStr();
-    var s = o.subs.filter(function (x) { return x.id === String(subId); })[0];
-    if (!s) return { success: false, msg: '가입 기록을 찾을 수 없어요. 새로고침해 주세요.' };
-    if (s.used > 0) return { success: false, msg: '이미 보험금을 받은 가입은 취소할 수 없어요.' };
-    if (o.claims.some(function (c) { return c.subId === s.id && c.status === '대기'; })) return { success: false, msg: '기다리는 청구가 있어요. 먼저 승인이나 반려를 해 주세요.' };
-    var st = _insStu(ss, cc, s.sno);
-    if (st && s.cost > 0) {
-      var nc = st.card + s.cost;
-      st.sh.getRange(st.row, 5).setValue(nc);
-      getOrCreateTransSheet(ss).appendRow([today, cc, s.sno, '[보험 취소] ' + s.emoji + ' ' + s.title + ' 보험료 환불', s.cost, '', nc, '보험']);
-      getOrCreateTreasurySheet(ss).appendRow([cc, today, '[보험 취소] ' + s.sno + '번 ' + st.name + ' · ' + s.title + ' 보험료 환불', '지출', s.cost, '승인', '', today]);
-    }
-    o.subs = o.subs.filter(function (x) { return x.id !== s.id; });
-    o.claims = o.claims.filter(function (c) { return c.subId !== s.id; });
-    _insSave(ss, cc, o);
-    try { CacheService.getScriptCache().removeAll(['students_' + cc]); } catch (ce) {}
-    return { success: true, msg: s.sno + '번의 ' + s.title + ' 가입을 취소하고 보험료 ' + (Number(s.cost) || 0).toLocaleString() + ' 머니를 돌려줬어요. (국고에서 지출)' };
-  } catch (e) { return { success: false, msg: e.message }; }
-  finally { lock.releaseLock(); }
-}
-
-// 선생님: 상품 저장
-function setInsuranceProducts(classCode, productsJson, byTeacher) {
-  try {
-    if (byTeacher !== true) return { success: false, msg: '보험 상품은 선생님만 바꿀 수 있어요.' };
-    var list = typeof productsJson === 'string' ? JSON.parse(productsJson || '[]') : productsJson;
-    if (!Array.isArray(list) || !list.length) return { success: false, msg: '상품을 하나 이상 적어 주세요.' };
-    if (list.length > 8) return { success: false, msg: '상품은 8개까지 만들 수 있어요.' };
-    var out = [], seen = {}, bad = '';
-    list.forEach(function (p, i) {
-      var n = String(p.name || '').trim().slice(0, 20), kind = p.kind === 'fine' ? 'fine' : 'claim';
-      var num = function (v) { var x = Number(v); return isFinite(x) && x >= 0 && Math.floor(x) === x ? x : NaN; };
-      var it = { id: String(p.id || '').replace(/[^\w]/g, '') || _insId('p'), emoji: String(p.emoji || '🛡️').slice(0, 4), name: n, kind: kind,
-                 desc: String(p.desc || '').trim().slice(0, 120), premium: num(p.premium), rate: kind === 'fine' ? num(p.rate) : 0,
-                 max: kind === 'fine' ? num(p.max) : 0, payout: kind === 'claim' ? num(p.payout) : 0, times: num(p.times), on: p.on !== false };
-      if (!n) bad = bad || (i + 1) + '번째 상품의 이름을 적어 주세요.';
-      else if ([it.premium, it.rate, it.max, it.payout, it.times].some(isNaN)) bad = bad || n + ': 금액·횟수는 0 이상의 자연수로 적어 주세요.';
-      else if (it.premium < 1) bad = bad || n + ': 1주 보험료는 1 이상이어야 해요.';
-      else if (it.times < 1) bad = bad || n + ': 받을 수 있는 횟수는 1 이상이어야 해요.';
-      else if (kind === 'fine' && (it.rate < 1 || it.rate > 100)) bad = bad || n + ': 돌려주는 비율은 1~100%로 적어 주세요.';
-      else if (kind === 'fine' && it.max < 1) bad = bad || n + ': 한 번 최대 보험금은 1 이상이어야 해요.';
-      else if (kind === 'claim' && it.payout < 1) bad = bad || n + ': 보험금은 1 이상이어야 해요.';
-      if (seen[it.id]) it.id = _insId('p');
-      seen[it.id] = 1; out.push(it);
-    });
-    if (bad) return { success: false, msg: bad };
-    var ss = SpreadsheetApp.getActiveSpreadsheet(), cc = cleanText(classCode), o = _insLoad(ss, cc);
-    o.products = out; _insSave(ss, cc, o);
-    return { success: true, msg: '보험 상품 ' + out.length + '개를 저장했어요. (이미 가입한 학생은 가입할 때 조건 그대로예요)' };
-  } catch (e) { return { success: false, msg: e.message }; }
-}
-
-// 벌금을 낸 뒤 부름: 벌금 보험이 있으면 보험금 자동 지급. 안내 문장(없으면 '')
-function _insFinePaid(ss, cc, sno, fineAmt, fineRow) {
-  if (!ss.getSheetByName('Insurance')) return '';
-  var o = _insLoad(ss, cc), today = getTodayStr();
-  var s = o.subs.filter(function (x) { return x.sno === sno && x.kind === 'fine' && _insActive(x, today) && x.used < x.times; })[0];
-  if (!s) return '';
-  var amt = Math.min(Number(s.max) || 0, Math.floor(fineAmt * (Number(s.rate) || 0) / 100));
-  if (amt <= 0) return '';
-  var st = _insStu(ss, cc, sno); if (!st) return '';
-  _insPay(ss, cc, st, sno, amt, s.emoji + ' ' + s.title + ' (벌금 ' + fineAmt.toLocaleString() + ' 머니의 ' + s.rate + '%)');
-  s.used++;
-  o.pays.push({ id: _insId('p'), sno: sno, subId: s.id, amt: amt, why: '벌금', at: today, fineKey: [fineRow[0], sno, fineRow[3], fineAmt].join('|') });
-  _insSave(ss, cc, o);
-  return '\n🛡️ ' + s.title + ' 보험금 ' + amt.toLocaleString() + ' 머니가 들어왔어요. (남은 횟수 ' + (s.times - s.used) + '번)';
-}
-// 벌금 기록을 지울 때: 그 벌금으로 받은 보험금을 되돌림
-function _insFineBack(ss, cc, row) {
-  if (!ss.getSheetByName('Insurance')) return 0;
-  var o = _insLoad(ss, cc), sno = cleanText(String(row[2])), key = [_msYmd(row[0]), sno, row[3], Number(row[5]) || 0].join('|');
-  var p = o.pays.filter(function (x) { return !x.back && x.fineKey && x.fineKey.split('|').length === 4 && [_msYmd(x.fineKey.split('|')[0])].concat(x.fineKey.split('|').slice(1)).join('|') === key; })[0];
-  if (!p) return 0;
-  var st = _insStu(ss, cc, sno), today = getTodayStr();
-  if (st) {
-    var nc = st.card - p.amt;
-    st.sh.getRange(st.row, 5).setValue(nc);
-    getOrCreateTransSheet(ss).appendRow([today, cc, sno, '[보험금 회수] 벌금 기록이 지워져 보험금을 돌려놓음', '', p.amt, nc, '보험금']);
-    getOrCreateTreasurySheet(ss).appendRow([cc, today, '[보험금 회수] ' + sno + '번 ' + st.name + ' · 벌금 기록 삭제', '수입', p.amt, '승인', '', today]);
-  }
-  p.back = true;
-  var s = o.subs.filter(function (x) { return x.id === p.subId; })[0]; if (s && s.used > 0) s.used--;
-  _insSave(ss, cc, o);
-  return p.amt;
-}
-
-// ==========================================
 // [백업] 학급 자료 백업·되돌리기 (#78)
 //  exportClassBackup: 이 학급의 모든 시트를 JSON으로 돌려줌 (화면이 파일로 저장)
 //  importClassBackup: 그 파일 내용으로 이 학급 시트를 통째로 바꿈 (공용 시트 Teachers·Classes·SiteSettings는 건드리지 않음)
@@ -3859,7 +3604,7 @@ var BACKUP_SHEETS = ['Students', 'Transactions', 'Deposits', 'BankSettings', 'De
   'RealEstate', 'RentDebts', 'SeatMap', 'StockMarket', 'StockHoldings', 'SalaryTable', 'StudentOrder', 'CurrencySettings',
   'CreditPending', 'CreditGradeSettings', 'CreditCoupons', 'CreditCouponSettings', 'Homework', 'HomeworkStatus', 'HomeworkCreditSettings',
   'WholesaleItems', 'WholesaleSales', 'WholesaleStock', 'WholesaleCorpTax', 'FineLaw', 'FineRequests', 'Avatars', 'AvatarPrices',
-  'SnackMenu', 'SnackRequests', 'Newsroom', 'DonationSettings', 'MonthSettle', 'Lottery', 'Insurance'];
+  'SnackMenu', 'SnackRequests', 'Newsroom', 'DonationSettings', 'MonthSettle', 'Lottery'];
 
 function exportClassBackup(classCode, byTeacher) {
   try {
@@ -3994,10 +3739,6 @@ function _studentLeave(ss, cc, sno, apply, toTreasury) {
     lo.lotto.tickets = lo.lotto.tickets.filter(keep); lo.pension.tickets = lo.pension.tickets.filter(keep); lo.ann = lo.ann.filter(keep);
     _lotSave(ss, cc, lo);
   }
-  if (ss.getSheetByName('Insurance')) {
-    var io = _insLoad(ss, cc), keepI = function (x) { return x.sno !== sno; };
-    io.subs = io.subs.filter(keepI); io.claims = io.claims.filter(keepI); io.pays = io.pays.filter(keepI); _insSave(ss, cc, io);
-  }
   if (st && st.tips && st.tips.length) { st.tips = st.tips.filter(function (t) { return cleanText(String(t.sno)) !== sno; }); _stockSave(cc, st); }
   if (ss.getSheetByName('SeatMap')) {
     try {
@@ -4032,7 +3773,7 @@ function previewStudentLeave(classCode, studentNos) {
 // ==========================================
 var TX_LINKED = { '예금가입': '🏦 은행', '예금만기': '🏦 은행', '예금중도해지': '🏦 은행', '예금삭제': '🏦 은행', '은행정리': '🏦 은행',
   '주식매수': '📈 증권회사', '주식매도': '📈 증권회사', '증권정보': '📈 증권회사', '도매구매': '📦 도매상', '도매판매': '📦 도매상', '도매취소': '📦 도매상',
-  '부동산': '🏠 부동산', '복권': '🎫 복권', '아바타': '👕 아바타 꾸미기', '벌금': '🚓 경찰서', '보험': '🛡️ 은행 → 보험 창구', '보험금': '🛡️ 은행 → 보험 창구' };
+  '부동산': '🏠 부동산', '복권': '🎫 복권', '아바타': '👕 아바타 꾸미기', '벌금': '🚓 경찰서' };
 function _txLinkedMsg(row) {
   var w = TX_LINKED[cleanText(String(row[7] || ''))];
   return w ? '이 기록은 ' + w + ' 기록과 이어져 있어서 여기서 지우거나 금액을 바꿀 수 없어요.\n여기서 바꾸면 돈만 바뀌고 ' + w + ' 기록은 그대로 남아요.\n' + w + ' 화면에서 취소해 주세요.\n(돈만 고쳐야 하면 국민 관리에서 잔액을 직접 고쳐 주세요.)' : '';
@@ -4085,8 +3826,7 @@ function resetClassEconomy(classCode) {
     _clearSheetForClass('Newsroom', cc);   // 뉴스룸 속보도 해제
     _clearSheetForClass('RentDebts', cc);  // 연체 월세
     ['StockHoldings', 'SnackRequests', 'FineRequests', 'CreditCoupons'].forEach(function (n) { _clearSheetForClass(n, cc); });   // 가진 주식 · 간식 신청 · 벌금 청구 · 구제 쿠폰
-    if (ss.getSheetByName('Lottery')) { var lo = _lotLoad(ss, cc); _lotSave(ss, cc, { cfg: lo.cfg }); }
-    if (ss.getSheetByName('Insurance')) { var io = _insLoad(ss, cc); _insSave(ss, cc, { products: io.products, subs: [], claims: [], pays: [] }); }   // 가입한 보험 (상품은 유지)          // 산 복권 · 받던 연금 (금액 설정은 유지)
+    if (ss.getSheetByName('Lottery')) { var lo = _lotLoad(ss, cc); _lotSave(ss, cc, { cfg: lo.cfg }); }          // 산 복권 · 받던 연금 (금액 설정은 유지)
     if (ss.getSheetByName('MonthSettle')) { var mo = _msLoad(ss, cc); mo.done = {}; _msSave(ss, cc, mo); }       // 정산 기록 (기준은 유지)
     if (ss.getSheetByName('StockMarket')) { var so = _stockLoad(cc); so.tips = []; _stockSave(cc, so); }         // 산 주식 정보
     try { var smR = _seatLoad(cc); smR.assign = {}; smR.unseated = []; smR.lastSettle = null; _seatSave(cc, smR); } catch (se) {}   // 랜덤 자리 결과
@@ -4384,8 +4124,6 @@ function deleteFineRecord(classCode, rowNo, chk) {
 
     var sno     = cleanText(String(tData[rn][2] || ''));
     var expense = Number(tData[rn][5]) || 0;
-    var insBack = _insFineBack(ss, cc, tData[rn]);   // 그 벌금으로 받은 보험금 되돌리기 (#79)
-    if (insBack) stuData = stuSheet.getDataRange().getValues();
 
     // 카드 잔액 복원
     for (var i = 1; i < stuData.length; i++) {
@@ -4412,7 +4150,7 @@ function deleteFineRecord(classCode, rowNo, chk) {
 
     tSheet.deleteRow(rn + 1);
     SpreadsheetApp.flush();
-    return { success: true, msg: expense.toLocaleString() + ' 머니 환불 + 신용점수 +5점 복원 완료' + (insBack ? '\n🛡️ 이 벌금으로 받았던 보험금 ' + insBack.toLocaleString() + ' 머니는 되돌렸어요.' : '') };
+    return { success: true, msg: expense.toLocaleString() + ' 머니 환불 + 신용점수 +5점 복원 완료' };
 
   } catch(e) {
     if (e.message.match(/lock/i))
@@ -5305,12 +5043,10 @@ function approveFineRequest(classCode, id) {
     stuSheet.getRange(si + 1, 5).setValue(newCard);
     stuSheet.getRange(si + 1, 7).setValue(newCredit);
     getOrCreateTransSheet(ss).appendRow([getTodayStr(), cc, sno, '[벌금] ' + why, '', amt, newCard, '벌금']);
-    var insMsg = _insFinePaid(ss, cc, sno, amt, [getTodayStr(), cc, sno, '[벌금] ' + why]);   // 🛡️ 벌금 보험 (#79)
-    if (insMsg) newCard = Number(stuSheet.getRange(si + 1, 5).getValue()) || 0;
     sheet.getRange(f.row, 7).setValue('승인'); sheet.getRange(f.row, 9).setValue(getTodayStr());
     try { CacheService.getScriptCache().removeAll(['students_' + cc]); } catch (ce) {}
     return { success: true, newCard: newCard, newCredit: newCredit,
-             msg: sno + '번 ' + (stuData[si][2] || '') + ' · ' + why + '\n벌금 ' + amt.toLocaleString() + ' 머니 부과 완료! (카드 ' + newCard.toLocaleString() + ' 머니)\n신용점수 ' + oldCredit + ' → ' + newCredit + '점' + insMsg };
+             msg: sno + '번 ' + (stuData[si][2] || '') + ' · ' + why + '\n벌금 ' + amt.toLocaleString() + ' 머니 부과 완료! (카드 ' + newCard.toLocaleString() + ' 머니)\n신용점수 ' + oldCredit + ' → ' + newCredit + '점' };
   } catch (e) { return { success: false, msg: e.message }; }
   finally { lock.releaseLock(); }
 }
@@ -7128,7 +6864,7 @@ function _msCompute(ss, cc, ym, cfg) {
     var s = by[cleanText(String(r[2]))]; if (!s) continue;
     var t = String(r[7] || '').trim(), inc = Number(r[4]) || 0, exp = Number(r[5]) || 0;
     if (MS_SPEND[t]) s.spend += exp - inc;
-    else if (t === '복권' || t === '부동산' || t === '보험') s.spend += exp;
+    else if (t === '복권' || t === '부동산') s.spend += exp;
     else if (t === '도매취소') s.spend -= inc;
     else if (t === '주식매수') s.buy += exp;
     else if (t === '주식매도') s.sell += inc;

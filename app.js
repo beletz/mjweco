@@ -1314,7 +1314,6 @@ function openBank(){
     if(!targetCode){ alert('학급 코드가 없습니다. 다시 로그인해 주세요.'); return; }
     initBankDashboard();
     loadAllDeposits();
-    if(window.insLoadDesk) insLoadDesk();   // 🛡️ 보험 창구
   } else {
     $('bank-mode-label').textContent = '예금 서비스';
     loadBankRatesInfo();

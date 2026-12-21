@@ -49,7 +49,6 @@
     else if (id === 'wt-hof') loadHof();
     else if (id === 'wt-settle') loadSettle();
     else if (id === 'wt-lotto') { if (window.lotLoadWallet) lotLoadWallet('wt-lotto-box', target()); }
-    else if (id === 'wt-ins') { if (window.insLoadWallet) insLoadWallet('wt-ins-box', target()); }
   }
 
   // ======================================================================
