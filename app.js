@@ -3029,7 +3029,7 @@ async function doTaxBulkStu(){
   if(!rate||rate<=0||rate>100)return alert('세율을 1에서 100 사이로 입력해 주세요.');
   if(!await uiConfirm('전체 학생에게 세율 '+rate+'% 세금을 부과합니까?'))return;
   google.script.run.withSuccessHandler(function(r){
-    showToast(r.success?'✅ '+r.msg:'⚠️ '+r.msg);
+    showToast(r.success?'✅ '+r.msg:'⚠️ '+r.msg); if(r.success) refreshTreasuryViews();
   }).chargeTaxBulk(_cc,rate,memo||'세금 징수');
 }
 
@@ -3038,7 +3038,7 @@ function doTaxIndStu(){
   if(!sno)return alert('학생을 선택해 주세요.');
   if(!amt||amt<=0)return alert('금액을 입력해 주세요.');
   google.script.run.withSuccessHandler(function(r){
-    showToast(r.success?'✅ '+r.msg:'⚠️ '+r.msg);
+    showToast(r.success?'✅ '+r.msg:'⚠️ '+r.msg); if(r.success) refreshTreasuryViews();
   }).chargeTax(_cc,sno,memo||'세금',amt);
 }
 
