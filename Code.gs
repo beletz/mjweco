@@ -3597,14 +3597,14 @@ function _clearSheetForClass(sheetName, classCode, ccColIndex) {
 // ==========================================
 // [평가] 📝 형성평가·단원평가 · 🏅 과목 우수 학생 · 🎓 레벨 · 성과금 (#80)
 //  - 선생님: 마스터 → 📝 평가 관리. 형성평가는 통과(P)/미통과(F), 단원평가는 0~100점
-//  - 레벨: 단원평가 점수를 모두 더한 값이 경험치(XP). 레벨 = 1 + floor(XP / xpPerLevel)
+//  - 레벨: 경험치(XP) = 단원평가 점수 합 × unitXp + 형성평가 통과 수 × passXp (선생님이 설정). 레벨 = 1 + floor(XP / xpPerLevel)
 //  - 성과금: 레벨이 처음으로 오를 때마다 (오른 레벨 수 × bonus) 를 국고에서 학생 카드로 (거래 구분 '성과금')
 //            점수를 고쳐 레벨이 내려가도 이미 받은 성과금은 그대로, 같은 레벨로 다시 올라도 또 주지 않음 (paid에 기록)
 //  - 과목 우수 학생: 선생님이 골라 기록 → 국민 → 🏆 명예의 전당에 그 달 기록으로 보임
 //  - 학생: 국민 → 🎓 나의 레벨 (자기 것만)
 //  - 저장: 시트 Assessments [학급코드, JSON {cfg, tests, awards, paid}]
 // ==========================================
-var ASM_CFG = { subjects: ['국어', '수학', '사회', '과학', '영어'], xpPerLevel: 300, bonus: 100 };
+var ASM_CFG = { subjects: ['국어', '수학', '사회', '과학', '영어'], xpPerLevel: 300, bonus: 100, unitXp: 1, passXp: 10 };
 var ASM_LV = ['🌱 새싹', '🌿 새잎', '🍀 클로버', '🌷 꽃봉오리', '🌳 나무', '⭐ 별', '🌙 달', '☀️ 해', '💎 보석', '👑 왕관'];
 function _asmSheet(ss) {
   var sh = ss.getSheetByName('Assessments');
@@ -3638,13 +3638,15 @@ function _asmStudents(ss, cc) {
 }
 // 학생 한 명 요약: XP·레벨·과목별 평균·형성평가 통과 수
 function _asmSum(o, sno) {
-  var xp = 0, sub = {}, fp = 0, ff = 0;
+  var xp = 0, sub = {}, fp = 0, ff = 0, uX = Number(o.cfg.unitXp), pX = Number(o.cfg.passXp);
+  if (!isFinite(uX) || uX < 0) uX = 1; if (!isFinite(pX) || pX < 0) pX = 0;
   o.tests.forEach(function (t) {
     var v = t.scores ? t.scores[sno] : null; if (v == null || v === '') return;
     var s = sub[t.subject] = sub[t.subject] || { sum: 0, n: 0, pass: 0, fail: 0 };
-    if (t.kind === 'unit') { var n = Number(v) || 0; xp += n; s.sum += n; s.n++; }
-    else if (v === 'P') { s.pass++; fp++; } else if (v === 'F') { s.fail++; ff++; }
+    if (t.kind === 'unit') { var n = Number(v) || 0; xp += n * uX; s.sum += n; s.n++; }
+    else if (v === 'P') { s.pass++; fp++; xp += pX; } else if (v === 'F') { s.fail++; ff++; }
   });
+  xp = Math.round(xp);
   Object.keys(sub).forEach(function (k) { sub[k].avg = sub[k].n ? Math.round(sub[k].sum / sub[k].n * 10) / 10 : null; });
   var per = Math.max(1, Number(o.cfg.xpPerLevel) || 300), lv = 1 + Math.floor(xp / per);
   return { xp: xp, level: lv, levelName: _asmLvName(lv), inLevel: xp % per, per: per, sub: sub, pass: fp, fail: ff };
@@ -3707,7 +3709,7 @@ function saveAssessment(classCode, testJson, byTeacher) {
     if (t.id && !old) return { success: false, msg: '이 평가를 찾을 수 없어요. 새로고침해 주세요.' };
     if (old) { old.kind = kind; old.subject = subject; old.title = title; old.date = date; old.scores = sc; }
     else o.tests.push({ id: _asmId('t'), kind: kind, subject: subject, title: title, date: date, scores: sc, at: Date.now() });
-    var ups = kind === 'unit' ? _asmPay(ss, cc, o) : [];
+    var ups = _asmPay(ss, cc, o);   // 형성평가 통과도 경험치가 될 수 있음
     _asmSave(ss, cc, o);
     return { success: true, levelUps: ups,
              msg: (kind === 'unit' ? '📝 단원평가' : '✅ 형성평가') + ' "' + title + '" 저장 완료! (' + cnt + '명)' + (ups.length ? '\n\n🎉 레벨이 올랐어요!\n' + ups.join('\n') : '') };
@@ -3734,13 +3736,16 @@ function setAssessmentConfig(classCode, cfgJson, byTeacher) {
     var c = typeof cfgJson === 'string' ? JSON.parse(cfgJson || '{}') : cfgJson;
     var subs = (Array.isArray(c.subjects) ? c.subjects : String(c.subjects || '').split(','))
       .map(function (s) { return String(s).trim().slice(0, 12); }).filter(function (s, i, a) { return s && a.indexOf(s) === i; });
-    var per = Number(c.xpPerLevel), bonus = Number(c.bonus);
+    var per = Number(c.xpPerLevel), bonus = Number(c.bonus), uX = Number(c.unitXp), pX = Number(c.passXp);
     if (!subs.length) return { success: false, msg: '과목을 하나 이상 적어 주세요.' };
     if (subs.length > 12) return { success: false, msg: '과목은 12개까지 적을 수 있어요.' };
     if (!(per >= 50 && per <= 2000 && Math.round(per) === per)) return { success: false, msg: '레벨 한 칸 경험치는 50~2000 사이로 적어 주세요.' };
     if (!(bonus >= 0 && bonus <= 100000 && Math.round(bonus) === bonus)) return { success: false, msg: '성과금은 0 이상의 자연수로 적어 주세요.' };
+    if (!(uX >= 0 && uX <= 10 && Math.abs(Math.round(uX * 10) - uX * 10) < 1e-9)) return { success: false, msg: '단원평가 1점당 경험치는 0~10 사이로 적어 주세요. (소수는 한 자리까지, 예: 0.5)' };
+    if (!(pX >= 0 && pX <= 1000 && Math.round(pX) === pX)) return { success: false, msg: '형성평가 통과 1번당 경험치는 0~1000 사이의 자연수로 적어 주세요.' };
+    if (uX === 0 && pX === 0) return { success: false, msg: '두 경험치가 모두 0이면 레벨이 오르지 않아요. 하나는 0보다 크게 적어 주세요.' };
     var ss = SpreadsheetApp.getActiveSpreadsheet(), cc = cleanText(classCode), o = _asmLoad(ss, cc);
-    o.cfg = { subjects: subs, xpPerLevel: per, bonus: bonus };
+    o.cfg = { subjects: subs, xpPerLevel: per, bonus: bonus, unitXp: uX, passXp: pX };
     var ups = _asmPay(ss, cc, o);   // 한 칸 경험치를 줄이면 레벨이 오를 수 있음
     _asmSave(ss, cc, o);
     return { success: true, msg: '평가 설정을 저장했어요.' + (ups.length ? '\n\n🎉 레벨이 올랐어요!\n' + ups.join('\n') : '') };
@@ -3783,7 +3788,7 @@ function getMyLevel(classCode, studentNo) {
     var x = _asmSum(o, sno), tests = [];
     o.tests.forEach(function (t) { var v = t.scores ? t.scores[sno] : null; if (v == null || v === '') return; tests.push({ kind: t.kind, subject: t.subject, title: t.title, date: t.date, v: v }); });
     tests.sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); });
-    x.success = true; x.tests = tests; x.subjects = o.cfg.subjects; x.bonus = Number(o.cfg.bonus) || 0; x.levels = ASM_LV;
+    x.success = true; x.tests = tests; x.subjects = o.cfg.subjects; x.bonus = Number(o.cfg.bonus) || 0; x.levels = ASM_LV; x.unitXp = Number(o.cfg.unitXp); x.passXp = Number(o.cfg.passXp);
     x.nextName = _asmLvName(x.level + 1);
     x.awards = o.awards.filter(function (a) { return a.sno === sno; }).reverse();
     return x;

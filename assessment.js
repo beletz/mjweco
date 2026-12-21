@@ -39,8 +39,8 @@
   function render() {
     var box = $('asm-box'), tabs = [['input', '✏️ 평가 적기'], ['list', '📚 평가 목록'], ['level', '🎓 레벨 현황'], ['award', '🏅 우수 학생 뽑기'], ['cfg', '⚙️ 설정']];
     var h = '<div class="sc asm-head"><div class="st">📝 평가 관리</div>' +
-      '<div class="info-box">💡 <b>형성평가</b>는 통과·미통과를, <b>단원평가</b>는 점수(0~100)를 적어요. 단원평가 점수를 모두 더한 값이 <b>경험치</b>가 되고, ' +
-      '경험치 <b>' + D.cfg.xpPerLevel + '</b>마다 레벨이 1씩 올라요. 레벨이 오르면 국고에서 <b>성과금 ' + won(D.cfg.bonus) + '</b>이 저절로 들어가요.</div>' +
+      '<div class="info-box">💡 <b>형성평가</b>는 통과·미통과를, <b>단원평가</b>는 점수(0~100)를 적어요. 경험치는 <b>단원평가 1점당 ' + D.cfg.unitXp + '</b>, <b>형성평가 통과 1번당 ' + D.cfg.passXp + '</b>씩 쌓이고, ' +
+      '경험치 <b>' + D.cfg.xpPerLevel + '</b>마다 레벨이 1씩 올라요. 레벨이 오르면 국고에서 <b>성과금 ' + won(D.cfg.bonus) + '</b>가 저절로 들어가요. (⚙️ 설정에서 바꿔요)</div>' +
       '<div class="asm-tabs">' + tabs.map(function (t) { return '<button class="asm-tab' + (view === t[0] ? ' act' : '') + '" onclick="asmView(\'' + t[0] + '\')">' + t[1] + '</button>'; }).join('') + '</div></div>';
     h += '<div class="sc">' + ({ input: vInput, list: vList, level: vLevel, award: vAward, cfg: vCfg }[view])() + '</div>';
     box.innerHTML = h;
@@ -50,8 +50,8 @@
   function vInput() {
     var f = form, isU = f.kind === 'unit';
     var h = '<div class="asm-sec">' + (f.id ? '✏️ 평가 고치기' : '✏️ 새 평가 적기') + (f.id ? ' <button class="btn btn-outline btn-sm" onclick="asmNew()">새로 적기</button>' : '') + '</div>';
-    h += '<div class="asm-kind"><button class="asm-k' + (!isU ? ' act' : '') + '" onclick="asmKind(\'form\')">✅ 형성평가<small>통과 / 미통과</small></button>' +
-      '<button class="asm-k unit' + (isU ? ' act' : '') + '" onclick="asmKind(\'unit\')">📝 단원평가<small>0~100점 · 레벨에 반영</small></button></div>';
+    h += '<div class="asm-kind"><button class="asm-k' + (!isU ? ' act' : '') + '" onclick="asmKind(\'form\')">✅ 형성평가<small>통과 / 미통과' + (D.cfg.passXp > 0 ? ' · 통과하면 +' + D.cfg.passXp : '') + '</small></button>' +
+      '<button class="asm-k unit' + (isU ? ' act' : '') + '" onclick="asmKind(\'unit\')">📝 단원평가<small>0~100점' + (D.cfg.unitXp > 0 ? ' · 1점당 +' + D.cfg.unitXp : '') + '</small></button></div>';
     h += '<div class="asm-row"><label>과목<select id="asm-sub" onchange="asmF(\'subject\',this.value)">' + D.cfg.subjects.map(function (s) { return '<option' + (s === f.subject ? ' selected' : '') + '>' + E(s) + '</option>'; }).join('') +
       (f.subject && D.cfg.subjects.indexOf(f.subject) === -1 ? '<option selected>' + E(f.subject) + '</option>' : '') + '</select></label>' +
       '<label class="grow">평가 이름<input type="text" id="asm-title" maxlength="40" value="' + E(f.title) + '" placeholder="' + (isU ? '예: 2단원 평가' : '예: 2단원 1차시 분수의 뜻') + '" oninput="asmF(\'title\',this.value)"></label>' +
@@ -170,13 +170,24 @@
     var c = D.cfg;
     return '<div class="asm-sec">⚙️ 평가 설정</div><div class="asm-cfg">' +
       '<label>과목 (쉼표로 나눠 적기)<input type="text" id="asm-c-sub" value="' + E(c.subjects.join(', ')) + '"></label>' +
-      '<label>레벨 한 칸 경험치<div class="asm-u"><input type="number" id="asm-c-per" min="50" max="2000" value="' + c.xpPerLevel + '"><span>점</span></div><small>예: 300이면 단원평가 100점 3번마다 1레벨</small></label>' +
+      '<label>단원평가 1점당 경험치<div class="asm-u"><input type="number" id="asm-c-unit" min="0" max="10" step="0.1" value="' + c.unitXp + '" oninput="asmCfgEx()"><span>경험치</span></div><small>예: 1이면 85점 → +85, 0.5면 85점 → +43, 2면 85점 → +170</small></label>' +
+      '<label>형성평가 통과 1번당 경험치<div class="asm-u"><input type="number" id="asm-c-pass" min="0" max="1000" value="' + c.passXp + '" oninput="asmCfgEx()"><span>경험치</span></div><small>0이면 형성평가는 레벨에 들어가지 않아요. 미통과는 0이에요.</small></label>' +
+      '<label>레벨 한 칸 경험치<div class="asm-u"><input type="number" id="asm-c-per" min="50" max="2000" value="' + c.xpPerLevel + '" oninput="asmCfgEx()"><span>경험치</span></div></label>' +
+      '<div class="asm-ex" id="asm-c-ex">' + cfgEx(c.unitXp, c.passXp, c.xpPerLevel) + '</div>' +
       '<label>레벨이 오를 때 성과금<div class="asm-u"><input type="number" id="asm-c-bonus" min="0" value="' + c.bonus + '"><span>머니</span></div><small>국고에서 나가요. 0이면 성과금 없음</small></label>' +
       '<button class="btn btn-green" onclick="asmCfgSave()"><i class="fa-solid fa-floppy-disk"></i> 설정 저장</button></div>' +
       '<div class="asm-sec">🌱 레벨 이름</div><div class="asm-lvs">' + D.levels.map(function (n, i) { return '<span>Lv.' + (i + 1) + ' ' + E(n) + '</span>'; }).join('') + '<span>Lv.' + (D.levels.length + 1) + '~ 👑 왕관 2단계…</span></div>';
   }
+  function cfgEx(u, p, per) {
+    u = Number(u) || 0; p = Number(p) || 0; per = Number(per) || 0;
+    var one = Math.round(100 * u) + 3 * p;
+    if (!one || !per) return '⚠️ 이대로면 레벨이 오르지 않아요.';
+    return '🧮 예: 단원평가 100점 1번 + 형성평가 통과 3번 = 경험치 <b>' + one + '</b> → 이렇게 <b>' + Math.ceil(per / one * 10) / 10 + '번</b> 하면 레벨 1 올라요.';
+  }
+  window.asmCfgEx = function () { var b = $('asm-c-ex'); if (b) b.innerHTML = cfgEx($('asm-c-unit').value, $('asm-c-pass').value, $('asm-c-per').value); };
   window.asmCfgSave = function () {
-    var c = { subjects: ($('asm-c-sub').value || '').split(','), xpPerLevel: Number($('asm-c-per').value), bonus: Number($('asm-c-bonus').value) };
+    var c = { subjects: ($('asm-c-sub').value || '').split(','), xpPerLevel: Number($('asm-c-per').value), bonus: Number($('asm-c-bonus').value),
+              unitXp: Number($('asm-c-unit').value), passXp: Number($('asm-c-pass').value) };
     run(function (r) { alert(r.msg); form = null; loadAssessAdmin(); }).setAssessmentConfig(cc(), JSON.stringify(c), teacher());
   };
 
@@ -197,9 +208,12 @@
     var h = '<div class="lv-hero"><div class="lv-badge"><span class="lv-em">' + em + '</span><span class="lv-no">Lv.' + r.level + '</span></div><div class="lv-main">' +
       '<div class="lv-name">' + E(r.levelName) + '</div>' +
       '<div class="lv-bar"><i style="width:' + pct + '%"></i></div>' +
-      '<div class="lv-txt">경험치 <b>' + r.xp.toLocaleString() + '</b> · 다음 레벨 <b>' + E(r.nextName) + '</b>까지 <b>' + left + '점</b> 남았어요!</div>' +
-      (r.bonus ? '<div class="lv-bonus">🎁 레벨이 오르면 성과금 <b>' + won(r.bonus) + '</b>을 받아요</div>' : '') + '</div></div>';
-    h += '<div class="lv-how">💡 단원평가 점수가 그대로 경험치가 돼요. 예를 들어 85점을 받으면 경험치 +85!</div>';
+      '<div class="lv-txt">경험치 <b>' + r.xp.toLocaleString() + '</b> · 다음 레벨 <b>' + E(r.nextName) + '</b>까지 경험치 <b>' + left + '</b> 남았어요!</div>' +
+      (r.bonus ? '<div class="lv-bonus">🎁 레벨이 오르면 성과금 <b>' + won(r.bonus) + '</b>를 받아요</div>' : '') + '</div></div>';
+    var how = [];
+    if (r.unitXp > 0) how.push('단원평가 <b>1점당 +' + r.unitXp + '</b> (85점이면 +' + Math.round(85 * r.unitXp) + ')');
+    if (r.passXp > 0) how.push('형성평가 <b>통과하면 +' + r.passXp + '</b>');
+    h += '<div class="lv-how">💡 경험치 쌓는 법: ' + how.join(' · ') + '</div>';
     if (r.awards.length) h += '<div class="ins-sec lv-sec">🏅 나의 상</div><div class="lv-awards">' + r.awards.map(function (a) {
       return '<div class="lv-aw"><div class="lv-aw-ic">🏅</div><div><b>' + E(a.title) + '</b><small>' + E(a.date) + (a.why ? ' · ' + E(a.why) : '') + '</small></div></div>';
     }).join('') + '</div>';

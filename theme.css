@@ -1784,6 +1784,7 @@ body:has(#view-master-dashboard.active) ::-webkit-scrollbar-thumb{ border-color:
 .asm-cfg small{font-weight:400;color:#94A3B8}
 .asm-u{display:flex;align-items:center;gap:8px}
 .asm-u input{width:130px}
+.asm-ex{font-size:14px;color:#5B21B6;background:#F5F3FF;border-radius:12px;padding:10px 12px}
 .asm-lvs{display:flex;flex-wrap:wrap;gap:6px}
 .asm-lvs span{background:#F5F3FF;color:#5B21B6;border-radius:999px;padding:4px 10px;font-size:14px}
 .lv-hero{display:flex;gap:18px;align-items:center;background:linear-gradient(135deg,#F5F3FF,#ECFEFF);border:2px solid #DDD6FE;border-radius:22px;padding:18px 20px;margin-bottom:12px}
