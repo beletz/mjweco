@@ -211,6 +211,7 @@
       <div class="mh-tab" onclick="mdTab('md-police',this)">🚓 경찰서<span id="mh-badge-police" class="mh-badge" style="display:none;">0</span></div>
       <div class="mh-tab" onclick="mdTab('md-stock-admin',this)">📈 증권회사</div>
       <div class="mh-tab" onclick="mdTab('md-newsroom',this)">📰 뉴스룸</div>
+      <div class="mh-tab" onclick="mdTab('md-assess',this)">📝 평가 관리</div>
       <div class="mh-tab" onclick="mdTab('md-fulllog',this)">📋 전체 로그</div>
     </div>
   </div>
@@ -266,6 +267,10 @@
         <div class="tile-dot"></div><div class="tile-icon" style="background:var(--cyan);"><i class="fa-solid fa-newspaper"></i></div>
         <h3>경제 뉴스룸</h3><p>매주 AI 뉴스·속보 적용·포스터 인쇄</p>
       </div>
+      <div class="dash-tile" onclick="mdTab('md-assess',document.querySelector('.mh-tab[onclick*=&quot;md-assess&quot;]'))">
+        <div class="tile-dot"></div><div class="tile-icon" style="background:var(--purple);"><i class="fa-solid fa-graduation-cap"></i></div>
+        <h3>평가 관리</h3><p>형성·단원평가 · 레벨 · 과목 우수 학생</p>
+      </div>
       <div class="dash-tile" onclick="mdTab('md-fulllog',document.querySelector('.mh-tab[onclick*=&quot;md-fulllog&quot;]'))">
         <div class="tile-dot"></div><div class="tile-icon" style="background:var(--slate);"><i class="fa-solid fa-clipboard-list"></i></div>
         <h3>전체 로그</h3><p>학급 전체 거래 기록</p>
@@ -274,6 +279,9 @@
   </div>
   
 </div>
+
+  <!-- 📝 평가 관리 (assessment.js) -->
+  <div class="md-panel" id="md-assess"><div id="asm-box"></div></div>
 
   <!-- 경제 뉴스룸 (newsroom.js) -->
   <div class="md-panel" id="md-newsroom">
@@ -1219,6 +1227,7 @@
             <div class="dt" onclick="walletTab('wt-hof',this)">🏆 명예의 전당</div>
             <div class="dt" onclick="walletTab('wt-settle',this)">🧾 정산 명세서</div>
             <div class="dt" onclick="walletTab('wt-lotto',this)">🎫 나의 복권</div>
+            <div class="dt" onclick="walletTab('wt-level',this)">🎓 나의 레벨</div>
           </div>
         </div>
         <!-- 📚 내 과제 현황 -->
@@ -1264,6 +1273,8 @@
         <div class="tc" id="wt-hof"><div id="wt-hof-box"><div class="empty-msg">불러오는 중...</div></div></div>
         <div class="tc" id="wt-settle"><div id="wt-settle-box"><div class="empty-msg">불러오는 중...</div></div></div>
         <div class="tc" id="wt-lotto"><div id="wt-lotto-box"><div class="empty-msg">불러오는 중...</div></div></div>
+        <!-- 🎓 나의 레벨 (assessment.js) -->
+        <div class="tc" id="wt-level"><div id="wt-level-box"><div class="empty-msg">불러오는 중...</div></div></div>
         <!-- 🏫 우리 반 자리 (seatmap.js) -->
         <div class="tc" id="wt-seat"><div class="info-box">🏫 내가 앉는 자리에는 <b>나</b> 표시가 있어요. 내 자리를 누르면 혜택을 보고, 내가 주인인 자리는 🏛️ 공공임대에 등록할 수 있어요.</div><div id="wt-seat-box"><div class="empty-msg">불러오는 중...</div></div></div>
         <!-- 📈 나의 주식 -->
@@ -2123,6 +2134,7 @@
 <script src="result-popup.js"></script>
 <script src="stock-market.js"></script>
 <script src="lottery.js"></script>
+<script src="assessment.js"></script>
 <script src="wallet-tabs.js"></script>
 <script src="newsroom.js"></script>
 <script src="seatmap.js"></script>

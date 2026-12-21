@@ -49,6 +49,7 @@
     else if (id === 'wt-hof') loadHof();
     else if (id === 'wt-settle') loadSettle();
     else if (id === 'wt-lotto') { if (window.lotLoadWallet) lotLoadWallet('wt-lotto-box', target()); }
+    else if (id === 'wt-level') { if (window.lvLoadWallet) lvLoadWallet('wt-level-box', target()); }
   }
 
   // ======================================================================
@@ -492,7 +493,14 @@
       if (me && me !== '0') h += '<div class="hof-mine">' + (mine ? (mine.rank <= 3 ? '🎉 내가 ' + mine.rank + '위예요!' : '나는 ' + mine.rank + '위 · ' + Number(mine.value).toLocaleString() + ' ' + c.unit) : '나는 아직 기록이 없어요') + '</div>';
       h += '</div>';
     });
-    h += '</div><div class="hof-note">💡 "이달의" 순위는 그 달의 기록으로, 자산왕·신용왕은 지금 상태로 정해요. 선생님(0번)은 순위에서 빠져요.</div>';
+    h += '</div>';
+    // 🏅 이달의 과목 우수 학생 (선생님이 마스터 → 📝 평가 관리에서 뽑음, #80)
+    var aw = r.awards || [];
+    h += '<div class="hof-aw-sec"><div class="hof-aw-t">🏅 ' + (+p[1]) + '월 과목 우수 학생</div>' + (aw.length ? '<div class="hof-aw-grid">' + aw.map(function (a) {
+      return '<div class="hof-aw' + (a.no === me ? ' me' : '') + '"><span class="hof-aw-sb">' + E(a.subject) + '</span><div class="hof-aw-nm">🏅 ' + E(a.name || a.no + '번') + (a.no === me ? ' <i>나</i>' : '') + '</div>' +
+        '<div class="hof-aw-ti">' + E(a.title) + '</div>' + (a.why ? '<div class="hof-aw-why">“' + E(a.why) + '”</div>' : '') + '</div>';
+    }).join('') + '</div>' : '<div class="hof-empty">' + (isNow ? '이번 달 우수 학생은 아직 뽑지 않았어요. 열심히 하면 내가 주인공!' : '이 달에는 뽑은 학생이 없어요.') + '</div>') + '</div>';
+    h += '<div class="hof-note">💡 "이달의" 순위는 그 달의 기록으로, 자산왕·신용왕은 지금 상태로 정해요. 선생님(0번)은 순위에서 빠져요.</div>';
     box.innerHTML = h;
     var cards = box.querySelectorAll('.hof-card');
     if (typeof anime === 'function' && !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches))

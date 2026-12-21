@@ -3595,6 +3595,202 @@ function _clearSheetForClass(sheetName, classCode, ccColIndex) {
 
 // ── 학급 전체 초기화 (잔액·신용점수·모든 거래/기록 초기화. 설정값·학생명단은 유지) ──
 // ==========================================
+// [평가] 📝 형성평가·단원평가 · 🏅 과목 우수 학생 · 🎓 레벨 · 성과금 (#80)
+//  - 선생님: 마스터 → 📝 평가 관리. 형성평가는 통과(P)/미통과(F), 단원평가는 0~100점
+//  - 레벨: 단원평가 점수를 모두 더한 값이 경험치(XP). 레벨 = 1 + floor(XP / xpPerLevel)
+//  - 성과금: 레벨이 처음으로 오를 때마다 (오른 레벨 수 × bonus) 를 국고에서 학생 카드로 (거래 구분 '성과금')
+//            점수를 고쳐 레벨이 내려가도 이미 받은 성과금은 그대로, 같은 레벨로 다시 올라도 또 주지 않음 (paid에 기록)
+//  - 과목 우수 학생: 선생님이 골라 기록 → 국민 → 🏆 명예의 전당에 그 달 기록으로 보임
+//  - 학생: 국민 → 🎓 나의 레벨 (자기 것만)
+//  - 저장: 시트 Assessments [학급코드, JSON {cfg, tests, awards, paid}]
+// ==========================================
+var ASM_CFG = { subjects: ['국어', '수학', '사회', '과학', '영어'], xpPerLevel: 300, bonus: 100 };
+var ASM_LV = ['🌱 새싹', '🌿 새잎', '🍀 클로버', '🌷 꽃봉오리', '🌳 나무', '⭐ 별', '🌙 달', '☀️ 해', '💎 보석', '👑 왕관'];
+function _asmSheet(ss) {
+  var sh = ss.getSheetByName('Assessments');
+  if (!sh) { sh = ss.insertSheet('Assessments'); sh.appendRow(['학급코드', '평가JSON']); }
+  return sh;
+}
+function _asmLoad(ss, cc) {
+  var sh = ss.getSheetByName('Assessments'), o = null;
+  if (sh) { var d = sh.getDataRange().getValues(); for (var i = 1; i < d.length; i++) if (cleanText(d[i][0]) === cc) { try { o = JSON.parse(String(d[i][1] || '{}')); } catch (e) {} break; } }
+  o = o || {};
+  o.cfg = o.cfg || {};
+  for (var k in ASM_CFG) if (o.cfg[k] == null) o.cfg[k] = JSON.parse(JSON.stringify(ASM_CFG[k]));
+  o.tests = o.tests || []; o.awards = o.awards || []; o.paid = o.paid || {};
+  return o;
+}
+function _asmSave(ss, cc, o) {
+  var sh = _asmSheet(ss), d = sh.getDataRange().getValues(), json = JSON.stringify(o);
+  for (var i = 1; i < d.length; i++) if (cleanText(d[i][0]) === cc) { sh.getRange(i + 1, 2).setValue(json); return; }
+  sh.appendRow([cc, json]);
+}
+function _asmId(p) { return p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+function _asmLvName(lv) { return ASM_LV[Math.min(lv, ASM_LV.length) - 1] + (lv > ASM_LV.length ? ' ' + (lv - ASM_LV.length + 1) + '단계' : ''); }
+function _asmStudents(ss, cc) {
+  var d = getOrCreateStudentsSheet(ss).getDataRange().getValues(), list = [];
+  for (var i = 1; i < d.length; i++) {
+    if (cleanText(d[i][0]) !== cc) continue;
+    var no = cleanText(String(d[i][1])); if (!no || no === '0') continue;
+    list.push({ no: no, name: String(d[i][2] || '') });
+  }
+  return list.sort(function (a, b) { return Number(a.no) - Number(b.no); });
+}
+// 학생 한 명 요약: XP·레벨·과목별 평균·형성평가 통과 수
+function _asmSum(o, sno) {
+  var xp = 0, sub = {}, fp = 0, ff = 0;
+  o.tests.forEach(function (t) {
+    var v = t.scores ? t.scores[sno] : null; if (v == null || v === '') return;
+    var s = sub[t.subject] = sub[t.subject] || { sum: 0, n: 0, pass: 0, fail: 0 };
+    if (t.kind === 'unit') { var n = Number(v) || 0; xp += n; s.sum += n; s.n++; }
+    else if (v === 'P') { s.pass++; fp++; } else if (v === 'F') { s.fail++; ff++; }
+  });
+  Object.keys(sub).forEach(function (k) { sub[k].avg = sub[k].n ? Math.round(sub[k].sum / sub[k].n * 10) / 10 : null; });
+  var per = Math.max(1, Number(o.cfg.xpPerLevel) || 300), lv = 1 + Math.floor(xp / per);
+  return { xp: xp, level: lv, levelName: _asmLvName(lv), inLevel: xp % per, per: per, sub: sub, pass: fp, fail: ff };
+}
+// 레벨이 처음 오른 학생에게 성과금 (국고 지출). 안내 줄 목록
+function _asmPay(ss, cc, o) {
+  var out = [], bonus = Math.max(0, Number(o.cfg.bonus) || 0), today = getTodayStr();
+  var sh = getOrCreateStudentsSheet(ss), d = sh.getDataRange().getValues(), tx = getOrCreateTransSheet(ss), tr = getOrCreateTreasurySheet(ss);
+  _asmStudents(ss, cc).forEach(function (s) {
+    var lv = _asmSum(o, s.no).level, was = Number(o.paid[s.no]) || 1;
+    if (lv <= was) return;
+    o.paid[s.no] = lv;
+    var amt = bonus * (lv - was);
+    if (amt > 0) {
+      var i = _stuRowOf(d, cc, s.no); if (i === -1) return;
+      var nc = (Number(d[i][4]) || 0) + amt; d[i][4] = nc;
+      sh.getRange(i + 1, 5).setValue(nc);
+      tx.appendRow([today, cc, s.no, '[성과금] 🎓 레벨 ' + lv + ' (' + _asmLvName(lv) + ') 달성', amt, '', nc, '성과금']);
+      tr.appendRow([cc, today, '[성과금] ' + s.no + '번 ' + s.name + ' · 레벨 ' + was + ' → ' + lv, '지출', amt, '승인', '교사', today]);
+    }
+    out.push(s.no + '번 ' + s.name + ' 레벨 ' + was + ' → ' + lv + (amt > 0 ? ' (성과금 ' + amt.toLocaleString() + ' 머니)' : ''));
+  });
+  if (out.length) try { CacheService.getScriptCache().removeAll(['students_' + cc]); } catch (ce) {}
+  return out;
+}
+
+function getAssessments(classCode, byTeacher) {
+  try {
+    if (byTeacher !== true) return { success: false, msg: '평가 관리는 선생님만 볼 수 있어요.' };
+    var ss = SpreadsheetApp.getActiveSpreadsheet(), cc = cleanText(classCode), o = _asmLoad(ss, cc);
+    var stu = _asmStudents(ss, cc).map(function (s) { var x = _asmSum(o, s.no); x.no = s.no; x.name = s.name; x.paid = Number(o.paid[s.no]) || 1; return x; });
+    var tests = o.tests.slice().sort(function (a, b) { return String(b.date).localeCompare(String(a.date)) || (b.at || 0) - (a.at || 0); });
+    return { success: true, cfg: o.cfg, tests: tests, awards: o.awards.slice().reverse(), students: stu, levels: ASM_LV };
+  } catch (e) { return { success: false, msg: e.message }; }
+}
+
+// 평가 저장 (id가 없으면 새로). scores: {번호: 'P'|'F'|''} 또는 {번호: 0~100|''}
+function saveAssessment(classCode, testJson, byTeacher) {
+  var lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(5000);
+    if (byTeacher !== true) return { success: false, msg: '평가는 선생님만 적을 수 있어요.' };
+    var t = typeof testJson === 'string' ? JSON.parse(testJson || '{}') : testJson;
+    var ss = SpreadsheetApp.getActiveSpreadsheet(), cc = cleanText(classCode), o = _asmLoad(ss, cc);
+    var kind = t.kind === 'unit' ? 'unit' : 'form', subject = String(t.subject || '').trim().slice(0, 12), title = String(t.title || '').trim().slice(0, 40);
+    var date = /^\d{4}-\d{2}-\d{2}$/.test(String(t.date || '')) ? String(t.date) : getTodayStr();
+    if (!subject) return { success: false, msg: '과목을 골라 주세요.' };
+    if (!title) return { success: false, msg: '평가 이름을 적어 주세요. (예: 1단원 분수의 덧셈)' };
+    var names = {}; _asmStudents(ss, cc).forEach(function (s) { names[s.no] = s.name; });
+    var sc = {}, bad = '', cnt = 0, src = t.scores || {};
+    Object.keys(src).forEach(function (k) {
+      var no = cleanText(String(k)), v = src[k]; if (!(no in names)) return;
+      if (v === '' || v == null) return;
+      if (kind === 'form') { v = String(v).toUpperCase(); if (v !== 'P' && v !== 'F') { bad = bad || no + '번: 통과/미통과 중에서 골라 주세요.'; return; } }
+      else { var n = Number(v); if (!isFinite(n) || n < 0 || n > 100 || Math.round(n) !== n) { bad = bad || no + '번 ' + names[no] + ': 점수는 0~100 사이의 자연수로 적어 주세요.'; return; } v = n; }
+      sc[no] = v; cnt++;
+    });
+    if (bad) return { success: false, msg: bad };
+    var old = t.id ? o.tests.filter(function (x) { return x.id === String(t.id); })[0] : null;
+    if (t.id && !old) return { success: false, msg: '이 평가를 찾을 수 없어요. 새로고침해 주세요.' };
+    if (old) { old.kind = kind; old.subject = subject; old.title = title; old.date = date; old.scores = sc; }
+    else o.tests.push({ id: _asmId('t'), kind: kind, subject: subject, title: title, date: date, scores: sc, at: Date.now() });
+    var ups = kind === 'unit' ? _asmPay(ss, cc, o) : [];
+    _asmSave(ss, cc, o);
+    return { success: true, levelUps: ups,
+             msg: (kind === 'unit' ? '📝 단원평가' : '✅ 형성평가') + ' "' + title + '" 저장 완료! (' + cnt + '명)' + (ups.length ? '\n\n🎉 레벨이 올랐어요!\n' + ups.join('\n') : '') };
+  } catch (e) { return { success: false, msg: e.message }; }
+  finally { lock.releaseLock(); }
+}
+
+function deleteAssessment(classCode, testId, byTeacher) {
+  try {
+    if (byTeacher !== true) return { success: false, msg: '평가는 선생님만 지울 수 있어요.' };
+    var ss = SpreadsheetApp.getActiveSpreadsheet(), cc = cleanText(classCode), o = _asmLoad(ss, cc), n = o.tests.length;
+    o.tests = o.tests.filter(function (x) { return x.id !== String(testId); });
+    if (o.tests.length === n) return { success: false, msg: '이 평가를 찾을 수 없어요. 새로고침해 주세요.' };
+    _asmSave(ss, cc, o);
+    return { success: true, msg: '평가를 지웠어요. (이미 받은 성과금은 그대로예요)' };
+  } catch (e) { return { success: false, msg: e.message }; }
+}
+
+function setAssessmentConfig(classCode, cfgJson, byTeacher) {
+  var lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(5000);
+    if (byTeacher !== true) return { success: false, msg: '설정은 선생님만 바꿀 수 있어요.' };
+    var c = typeof cfgJson === 'string' ? JSON.parse(cfgJson || '{}') : cfgJson;
+    var subs = (Array.isArray(c.subjects) ? c.subjects : String(c.subjects || '').split(','))
+      .map(function (s) { return String(s).trim().slice(0, 12); }).filter(function (s, i, a) { return s && a.indexOf(s) === i; });
+    var per = Number(c.xpPerLevel), bonus = Number(c.bonus);
+    if (!subs.length) return { success: false, msg: '과목을 하나 이상 적어 주세요.' };
+    if (subs.length > 12) return { success: false, msg: '과목은 12개까지 적을 수 있어요.' };
+    if (!(per >= 50 && per <= 2000 && Math.round(per) === per)) return { success: false, msg: '레벨 한 칸 경험치는 50~2000 사이로 적어 주세요.' };
+    if (!(bonus >= 0 && bonus <= 100000 && Math.round(bonus) === bonus)) return { success: false, msg: '성과금은 0 이상의 자연수로 적어 주세요.' };
+    var ss = SpreadsheetApp.getActiveSpreadsheet(), cc = cleanText(classCode), o = _asmLoad(ss, cc);
+    o.cfg = { subjects: subs, xpPerLevel: per, bonus: bonus };
+    var ups = _asmPay(ss, cc, o);   // 한 칸 경험치를 줄이면 레벨이 오를 수 있음
+    _asmSave(ss, cc, o);
+    return { success: true, msg: '평가 설정을 저장했어요.' + (ups.length ? '\n\n🎉 레벨이 올랐어요!\n' + ups.join('\n') : '') };
+  } catch (e) { return { success: false, msg: e.message }; }
+  finally { lock.releaseLock(); }
+}
+
+function addSubjectAward(classCode, subject, title, studentNo, why, byTeacher) {
+  try {
+    if (byTeacher !== true) return { success: false, msg: '우수 학생은 선생님만 뽑을 수 있어요.' };
+    var ss = SpreadsheetApp.getActiveSpreadsheet(), cc = cleanText(classCode), o = _asmLoad(ss, cc), sno = cleanText(String(studentNo || ''));
+    var s = _asmStudents(ss, cc).filter(function (x) { return x.no === sno; })[0];
+    var sub = String(subject || '').trim().slice(0, 12), ti = String(title || '').trim().slice(0, 30);
+    if (!sub) return { success: false, msg: '과목을 골라 주세요.' };
+    if (!s) return { success: false, msg: '학생을 골라 주세요.' };
+    if (!ti) ti = sub + ' 우수 학생';
+    var today = getTodayStr(), ym = today.slice(0, 7);
+    if (o.awards.some(function (a) { return a.sno === sno && a.subject === sub && a.title === ti && String(a.date).slice(0, 7) === ym; }))
+      return { success: false, msg: s.no + '번 ' + s.name + '은(는) 이번 달에 이미 "' + ti + '"에 뽑혔어요.' };
+    o.awards.push({ id: _asmId('a'), subject: sub, title: ti, sno: sno, why: String(why || '').trim().slice(0, 60), date: today });
+    _asmSave(ss, cc, o);
+    return { success: true, msg: '🏅 ' + s.no + '번 ' + s.name + ' · ' + ti + '\n명예의 전당에 기록했어요!' };
+  } catch (e) { return { success: false, msg: e.message }; }
+}
+function deleteSubjectAward(classCode, awardId, byTeacher) {
+  try {
+    if (byTeacher !== true) return { success: false, msg: '선생님만 지울 수 있어요.' };
+    var ss = SpreadsheetApp.getActiveSpreadsheet(), cc = cleanText(classCode), o = _asmLoad(ss, cc), n = o.awards.length;
+    o.awards = o.awards.filter(function (a) { return a.id !== String(awardId); });
+    if (o.awards.length === n) return { success: false, msg: '기록을 찾을 수 없어요.' };
+    _asmSave(ss, cc, o);
+    return { success: true, msg: '우수 학생 기록을 지웠어요.' };
+  } catch (e) { return { success: false, msg: e.message }; }
+}
+
+// 학생: 🎓 나의 레벨 (자기 것만)
+function getMyLevel(classCode, studentNo) {
+  try {
+    var ss = SpreadsheetApp.getActiveSpreadsheet(), cc = cleanText(classCode), sno = cleanText(String(studentNo || '')), o = _asmLoad(ss, cc);
+    var x = _asmSum(o, sno), tests = [];
+    o.tests.forEach(function (t) { var v = t.scores ? t.scores[sno] : null; if (v == null || v === '') return; tests.push({ kind: t.kind, subject: t.subject, title: t.title, date: t.date, v: v }); });
+    tests.sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); });
+    x.success = true; x.tests = tests; x.subjects = o.cfg.subjects; x.bonus = Number(o.cfg.bonus) || 0; x.levels = ASM_LV;
+    x.nextName = _asmLvName(x.level + 1);
+    x.awards = o.awards.filter(function (a) { return a.sno === sno; }).reverse();
+    return x;
+  } catch (e) { return { success: false, msg: e.message }; }
+}
+
+// ==========================================
 // [백업] 학급 자료 백업·되돌리기 (#78)
 //  exportClassBackup: 이 학급의 모든 시트를 JSON으로 돌려줌 (화면이 파일로 저장)
 //  importClassBackup: 그 파일 내용으로 이 학급 시트를 통째로 바꿈 (공용 시트 Teachers·Classes·SiteSettings는 건드리지 않음)
@@ -3604,7 +3800,7 @@ var BACKUP_SHEETS = ['Students', 'Transactions', 'Deposits', 'BankSettings', 'De
   'RealEstate', 'RentDebts', 'SeatMap', 'StockMarket', 'StockHoldings', 'SalaryTable', 'StudentOrder', 'CurrencySettings',
   'CreditPending', 'CreditGradeSettings', 'CreditCoupons', 'CreditCouponSettings', 'Homework', 'HomeworkStatus', 'HomeworkCreditSettings',
   'WholesaleItems', 'WholesaleSales', 'WholesaleStock', 'WholesaleCorpTax', 'FineLaw', 'FineRequests', 'Avatars', 'AvatarPrices',
-  'SnackMenu', 'SnackRequests', 'Newsroom', 'DonationSettings', 'MonthSettle', 'Lottery'];
+  'SnackMenu', 'SnackRequests', 'Newsroom', 'DonationSettings', 'MonthSettle', 'Lottery', 'Assessments'];
 
 function exportClassBackup(classCode, byTeacher) {
   try {
@@ -3739,6 +3935,11 @@ function _studentLeave(ss, cc, sno, apply, toTreasury) {
     lo.lotto.tickets = lo.lotto.tickets.filter(keep); lo.pension.tickets = lo.pension.tickets.filter(keep); lo.ann = lo.ann.filter(keep);
     _lotSave(ss, cc, lo);
   }
+  if (ss.getSheetByName('Assessments')) {
+    var ao = _asmLoad(ss, cc);
+    ao.tests.forEach(function (t) { if (t.scores) delete t.scores[sno]; });
+    ao.awards = ao.awards.filter(function (a) { return a.sno !== sno; }); delete ao.paid[sno]; _asmSave(ss, cc, ao);
+  }
   if (st && st.tips && st.tips.length) { st.tips = st.tips.filter(function (t) { return cleanText(String(t.sno)) !== sno; }); _stockSave(cc, st); }
   if (ss.getSheetByName('SeatMap')) {
     try {
@@ -3826,7 +4027,8 @@ function resetClassEconomy(classCode) {
     _clearSheetForClass('Newsroom', cc);   // 뉴스룸 속보도 해제
     _clearSheetForClass('RentDebts', cc);  // 연체 월세
     ['StockHoldings', 'SnackRequests', 'FineRequests', 'CreditCoupons'].forEach(function (n) { _clearSheetForClass(n, cc); });   // 가진 주식 · 간식 신청 · 벌금 청구 · 구제 쿠폰
-    if (ss.getSheetByName('Lottery')) { var lo = _lotLoad(ss, cc); _lotSave(ss, cc, { cfg: lo.cfg }); }          // 산 복권 · 받던 연금 (금액 설정은 유지)
+    if (ss.getSheetByName('Lottery')) { var lo = _lotLoad(ss, cc); _lotSave(ss, cc, { cfg: lo.cfg }); }
+    if (ss.getSheetByName('Assessments')) { var ao = _asmLoad(ss, cc); _asmSave(ss, cc, { cfg: ao.cfg, tests: [], awards: [], paid: {} }); }   // 평가·레벨 (과목·레벨 설정은 유지)          // 산 복권 · 받던 연금 (금액 설정은 유지)
     if (ss.getSheetByName('MonthSettle')) { var mo = _msLoad(ss, cc); mo.done = {}; _msSave(ss, cc, mo); }       // 정산 기록 (기준은 유지)
     if (ss.getSheetByName('StockMarket')) { var so = _stockLoad(cc); so.tips = []; _stockSave(cc, so); }         // 산 주식 정보
     try { var smR = _seatLoad(cc); smR.assign = {}; smR.unseated = []; smR.lastSettle = null; _seatSave(cc, smR); } catch (se) {}   // 랜덤 자리 결과
@@ -6412,7 +6614,9 @@ function getHallOfFame(classCode, ym) {
       { id: 'asset',  icon: '💰', title: '자산왕',           how: '지금 카드+은행+주식이 가장 많은 사람',  unit: '머니', list: rank(assets), now: true },
       { id: 'credit', icon: '⭐', title: '신용왕',           how: '지금 신용점수가 가장 높은 사람',        unit: '점',   list: rank(credit), now: true }
     ];
-    return { success: true, month: m, thisMonth: now, cats: cats };
+    var awards = [];
+    if (ss.getSheetByName('Assessments')) _asmLoad(ss, cc).awards.forEach(function (a) { if (String(a.date).slice(0, 7) === m && (a.sno in names)) awards.push({ subject: a.subject, title: a.title, no: a.sno, name: names[a.sno] || '', why: a.why || '', date: a.date }); });
+    return { success: true, month: m, thisMonth: now, cats: cats, awards: awards };
   } catch (e) { return { success: false, msg: e.message }; }
 }
 
