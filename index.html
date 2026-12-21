@@ -1219,6 +1219,7 @@
             <div class="dt" onclick="walletTab('wt-hof',this)">🏆 명예의 전당</div>
             <div class="dt" onclick="walletTab('wt-settle',this)">🧾 정산 명세서</div>
             <div class="dt" onclick="walletTab('wt-lotto',this)">🎫 나의 복권</div>
+            <div class="dt" onclick="walletTab('wt-ins',this)">🛡️ 나의 보험</div>
           </div>
         </div>
         <!-- 📚 내 과제 현황 -->
@@ -1264,6 +1265,8 @@
         <div class="tc" id="wt-hof"><div id="wt-hof-box"><div class="empty-msg">불러오는 중...</div></div></div>
         <div class="tc" id="wt-settle"><div id="wt-settle-box"><div class="empty-msg">불러오는 중...</div></div></div>
         <div class="tc" id="wt-lotto"><div id="wt-lotto-box"><div class="empty-msg">불러오는 중...</div></div></div>
+        <!-- 🛡️ 나의 보험 (insurance.js) -->
+        <div class="tc" id="wt-ins"><div id="wt-ins-box"><div class="empty-msg">불러오는 중...</div></div></div>
         <!-- 🏫 우리 반 자리 (seatmap.js) -->
         <div class="tc" id="wt-seat"><div class="info-box">🏫 내가 앉는 자리에는 <b>나</b> 표시가 있어요. 내 자리를 누르면 혜택을 보고, 내가 주인인 자리는 🏛️ 공공임대에 등록할 수 있어요.</div><div id="wt-seat-box"><div class="empty-msg">불러오는 중...</div></div></div>
         <!-- 📈 나의 주식 -->
@@ -1417,6 +1420,8 @@
 </div>
       </div>
     </div>
+    <!-- 🛡️ 보험 창구 (insurance.js) -->
+    <div class="sc ins-desk-card"><div id="ins-desk"><div class="empty-msg">불러오는 중...</div></div></div>
   </div>
 </div><!-- /view-bank -->
 
@@ -2123,6 +2128,7 @@
 <script src="result-popup.js"></script>
 <script src="stock-market.js"></script>
 <script src="lottery.js"></script>
+<script src="insurance.js"></script>
 <script src="wallet-tabs.js"></script>
 <script src="newsroom.js"></script>
 <script src="seatmap.js"></script>
