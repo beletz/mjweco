@@ -25,7 +25,7 @@
   // ======================================================================
   // 📝 평가 관리 (마스터)
   // ======================================================================
-  var D = null, form = null, view = 'input', listSub = '', awSub = '';
+  var D = null, form = null, view = 'input', listSub = '', listStu = '', openT = {}, awSub = '';
   window.loadAssessAdmin = function () {
     var box = $('asm-box'); if (!box) return;
     box.innerHTML = '<div class="sc"><div class="empty-msg">불러오는 중...</div></div>';
@@ -95,22 +95,51 @@
   };
 
   // ── 📚 평가 목록 ──
+  var KIND = { unit: '📝 단원', form: '✅ 형성', book: '📗 익힘책' };
+  var has = function (t, no) { var v = (t.scores || {})[no]; return v != null && v !== ''; };
+  function resTag(t, v) {   // 결과 한 칸: 점수·통과 표시
+    if (t.kind === 'unit') return '<b class="asm-r u">' + E(v) + '점</b>';
+    return { P: '<b class="asm-r ok">⭕ 통과</b>', F: '<b class="asm-r no">❌ 미통과</b>', O: '<b class="asm-r ok">⭕ 한 번에</b>', R: '<b class="asm-r re">🔁 다시 해서</b>' }[v] || '';
+  }
+  // 평가 하나를 펼쳤을 때: 요약 + 학생마다 결과
+  function vDetail(t) {
+    var done = D.students.filter(function (s) { return has(t, s.no); }), none = D.students.filter(function (s) { return !has(t, s.no); }), h = '<div class="asm-det">';
+    if (t.kind === 'unit' && done.length) {
+      var ns = done.map(function (s) { return Number(t.scores[s.no]); }), cnt = function (a, b) { return ns.filter(function (n) { return n >= a && n <= b; }).length; };
+      h += '<div class="asm-dsum"><span>가장 높은 점수 <b>' + Math.max.apply(null, ns) + '점</b></span><span>가장 낮은 점수 <b>' + Math.min.apply(null, ns) + '점</b></span>' +
+        '<span>90점 이상 <b>' + cnt(90, 100) + '명</b></span><span>70~89점 <b>' + cnt(70, 89) + '명</b></span><span>70점 아래 <b>' + cnt(0, 69) + '명</b></span></div>';
+    }
+    h += '<div class="asm-dgrid">' + done.map(function (s) { return '<div class="asm-dcell"><span class="asm-nm"><b>' + E(s.no) + '</b> ' + E(s.name) + '</span>' + resTag(t, t.scores[s.no]) + '</div>'; }).join('') + '</div>';
+    if (none.length) h += '<div class="asm-dnone">⬜ 기록 없음 (' + none.length + '명): ' + none.map(function (s) { return E(s.no + '번 ' + s.name); }).join(', ') + '</div>';
+    return h + '</div>';
+  }
   function vList() {
-    var list = D.tests.filter(function (t) { return !listSub || t.subject === listSub; });
-    var h = '<div class="asm-sec">📚 평가 목록 <select onchange="asmListSub(this.value)"><option value="">모든 과목</option>' + D.cfg.subjects.map(function (s) { return '<option' + (s === listSub ? ' selected' : '') + '>' + E(s) + '</option>'; }).join('') + '</select></div>';
-    if (!list.length) return h + '<div class="empty-msg">아직 적은 평가가 없어요. ✏️ 평가 적기에서 시작해 보세요.</div>';
+    var stu = D.students.filter(function (s) { return s.no === listStu; })[0]; if (!stu) listStu = '';
+    var list = D.tests.filter(function (t) { return (!listSub || t.subject === listSub) && (!stu || has(t, stu.no)); });
+    var h = '<div class="asm-sec">📚 평가 목록 <select onchange="asmListSub(this.value)"><option value="">모든 과목</option>' + D.cfg.subjects.map(function (s) { return '<option' + (s === listSub ? ' selected' : '') + '>' + E(s) + '</option>'; }).join('') + '</select>' +
+      '<select onchange="asmListStu(this.value)"><option value="">모든 학생</option>' + D.students.map(function (s) { return '<option value="' + E(s.no) + '"' + (s.no === listStu ? ' selected' : '') + '>' + E(s.no + '번 ' + s.name) + '</option>'; }).join('') + '</select>' +
+      (list.length && !stu ? '<button class="sm-chip" onclick="asmOpenAll()">모두 펼치기 / 접기</button>' : '') + '</div>';
+    if (!list.length) return h + '<div class="empty-msg">' + (stu || listSub ? '고른 조건에 맞는 평가 기록이 없어요.' : '아직 적은 평가가 없어요. ✏️ 평가 적기에서 시작해 보세요.') + '</div>';
+    h += '<div class="asm-note">' + (stu ? '🙋 <b>' + E(stu.no + '번 ' + stu.name) + '</b> 학생이 본 평가 <b>' + list.length + '개</b>예요.' : '💡 <b>🔍 자세히</b>를 누르면 학생마다의 결과가 보여요. 위에서 학생을 고르면 그 학생 기록만 모아 봐요.') + '</div>';
     h += '<div class="asm-list">' + list.map(function (t) {
       var vals = Object.keys(t.scores || {}).map(function (k) { return t.scores[k]; }), info;
       if (t.kind === 'unit') { var sum = vals.reduce(function (a, b) { return a + Number(b); }, 0); info = vals.length + '명 · 평균 <b>' + (vals.length ? Math.round(sum / vals.length * 10) / 10 : 0) + '점</b>'; }
       else if (t.kind === 'book') { var o1 = vals.filter(function (v) { return v === 'O'; }).length; info = '한 번에 통과 <b>' + o1 + '</b> / ' + vals.length + '명'; }
       else { var p = vals.filter(function (v) { return v === 'P'; }).length; info = '통과 <b>' + p + '</b> / ' + vals.length + '명'; }
-      return '<div class="asm-item"><span class="asm-badge ' + t.kind + '">' + ({ unit: '📝 단원', form: '✅ 형성', book: '📗 익힘책' }[t.kind]) + '</span><span class="asm-sb">' + E(t.subject) + '</span>' +
-        '<span class="asm-ti">' + E(t.title) + '<small>' + E(t.date) + '</small></span><span class="asm-info">' + info + '</span>' +
-        '<button class="btn btn-outline btn-sm" onclick="asmEdit(\'' + E(t.id) + '\')">✏️ 고치기</button><button class="sm-chip" onclick="asmDel(\'' + E(t.id) + '\')">🗑️</button></div>';
+      return '<div class="asm-item"><span class="asm-badge ' + t.kind + '">' + KIND[t.kind] + '</span><span class="asm-sb">' + E(t.subject) + '</span>' +
+        '<span class="asm-ti">' + E(t.title) + '<small>' + E(t.date) + '</small></span><span class="asm-info">' + (stu ? resTag(t, t.scores[stu.no]) : info) + '</span>' +
+        (stu ? '' : '<button class="btn btn-outline btn-sm" aria-expanded="' + !!openT[t.id] + '" onclick="asmOpen(\'' + E(t.id) + '\')">' + (openT[t.id] ? '🔼 접기' : '🔍 자세히') + '</button>') +
+        '<button class="btn btn-outline btn-sm" onclick="asmEdit(\'' + E(t.id) + '\')">✏️ 고치기</button><button class="sm-chip" onclick="asmDel(\'' + E(t.id) + '\')">🗑️</button>' + (!stu && openT[t.id] ? vDetail(t) : '') + '</div>';
     }).join('') + '</div>';
     return h;
   }
   window.asmListSub = function (v) { listSub = v; render(); };
+  window.asmListStu = function (v) { listStu = v; render(); };
+  window.asmOpen = function (id) { openT[id] = !openT[id]; render(); };
+  window.asmOpenAll = function () {
+    var ids = D.tests.filter(function (t) { return !listSub || t.subject === listSub; }).map(function (t) { return t.id; }), all = ids.every(function (i) { return openT[i]; });
+    ids.forEach(function (i) { openT[i] = !all; }); render();
+  };
   window.asmEdit = function (id) {
     var t = D.tests.filter(function (x) { return x.id === id; })[0]; if (!t) return;
     form = JSON.parse(JSON.stringify(t)); view = 'input'; render();

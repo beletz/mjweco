@@ -1829,3 +1829,16 @@ body:has(#view-master-dashboard.active) ::-webkit-scrollbar-thumb{ border-color:
 .hof-aw-ti{font-size:14px;color:#B45309;font-weight:700}
 .hof-aw-why{font-size:13px;color:#78716C;margin-top:3px}
 @media (max-width:560px){.lv-hero{flex-direction:column;text-align:center}.asm-kind{grid-template-columns:1fr}.asm-k{font-size:18px}}
+
+/* 📚 평가 목록 자세히 보기 */
+.asm-det{flex:1 0 100%;min-width:0;border-top:1.5px dashed #E2E8F0;padding-top:10px}
+.asm-dsum{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.asm-dsum span{background:#F5F3FF;color:#5B21B6;border-radius:999px;padding:4px 11px;font-size:14px}
+.asm-dgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:6px}
+.asm-dcell{display:flex;align-items:center;gap:8px;background:#F8FAFC;border-radius:10px;padding:7px 10px}
+.asm-r{font-size:14px;border-radius:8px;padding:2px 8px;white-space:nowrap}
+.asm-r.u{background:#EDE9FE;color:#6D28D9}
+.asm-r.ok{background:#DCFCE7;color:#15803D}
+.asm-r.no{background:#FFE4E6;color:#BE123C}
+.asm-r.re{background:#FEF3C7;color:#92400E}
+.asm-dnone{margin-top:8px;font-size:14px;color:#64748B;line-height:1.5}
