@@ -1938,3 +1938,11 @@ button.bud-cost{cursor:pointer}
 .bud-names{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
 .bud-names span{background:#DCFCE7;color:#14532D;border-radius:999px;padding:5px 12px;font-size:15px}
 .bud-names.no span{background:#F1F5F9;color:#475569}
+
+/* 스마트 월급 표 제목 아래 설명: "자세히 보기"를 누르면 나옴 */
+.sp-more{margin-top:4px;font-size:13px;color:#64748B}
+.sp-more summary{cursor:pointer;list-style:none;display:inline-block;padding:3px 9px;border-radius:10px;background:#EEF2F7}
+.sp-more summary::-webkit-details-marker{display:none}
+.sp-more summary:hover,.sp-more[open] summary{background:#E0E7FF;color:#4338CA}
+.sp-more summary:focus-visible{outline:3px solid #F59E0B;outline-offset:1px}
+.sp-more div{width:170px;margin:6px auto 0;white-space:normal;word-break:keep-all;line-height:1.45}

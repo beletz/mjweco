@@ -4092,7 +4092,7 @@ function renderTeacherTreasuryList(list){
 var _salaryJobs   = [];
 var _salaryTable  = {};
 var _civilServants= '';
-var _payrollColumns = [];
+var _payrollColumns = null;   // 스마트 월급 수입·지출 항목 (학급마다 서버에 저장. null = 아직 정한 적 없음 → 소득세만)
 var _tempColumns  = [];
 var _DEFAULT_JOBS = ['국민','은행청장','국세청장','신용등급관리위원장','재산조사국장','부동산 중개인','통계청장','도매상인','경찰서장','증권회사'];
 
@@ -4243,7 +4243,7 @@ function saveSalaryTable(){
 
 // ── 스마트 월급 지급 ──
 function getEffectiveCols(){
-  return _payrollColumns.length>0 ? _payrollColumns : [{id:'tax',name:'소득세',type:'deduct',valueType:'rate',rate:10}];
+  return _payrollColumns ? _payrollColumns : [{id:'tax',name:'소득세',type:'deduct',valueType:'rate',rate:10}];
 }
 
 var _payrollList = [];   // 스마트 월급 표에 그려진 학생 순서
@@ -4378,6 +4378,14 @@ async function resetPayrollOrder(){
 var _rentDues={};
 function payrollHasRent(){ return Object.keys(_rentDues).some(function(k){ return (_rentDues[k].due||0)>0; }); }
 function initSmartPayrollDraw(){
+  // 저장해 둔 수입·지출 항목부터 받음. 못 받으면 항목이 빠진 채 월급이 나가지 않게 표를 그리지 않음
+  var bad=function(m){ var c=$('smart-payroll-table'); _payrollList=[]; if(c) c.innerHTML='<div style="text-align:center;padding:40px;color:#B91C1C;">⚠️ 수입·지출 항목을 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.<br><small>'+esc(m||'')+'</small></div>'; };
+  google.script.run.withSuccessHandler(function(r){
+    if(!r||!r.success) return bad(r&&r.msg);
+    _payrollColumns=r.items; initSmartPayrollDraw1();
+  }).withFailureHandler(function(e){ bad(e.message); }).getPayrollItems(_adminCC);
+}
+function initSmartPayrollDraw1(){
   google.script.run.withSuccessHandler(function(d){ _rentDues=(d&&d.success&&d.dues)||{}; initSmartPayrollDraw2(); })
     .withFailureHandler(function(){ _rentDues={}; initSmartPayrollDraw2(); }).getRentDues(_adminCC);
 }
@@ -4397,34 +4405,35 @@ function renderSmartPayrollTable(){
   _payrollList=sortByClassOrder(_stuList);   // ★ 표를 그린 순간의 명단을 따로 기억 (나중에 명단이 새로고침돼도 칸이 어긋나지 않게). 정한 순서 → 번호순, 0번은 맨 아래
   _payAbs={};
   var cols=getEffectiveCols();
+  var more=function(t){ return '<details class="sp-more"><summary>자세히 보기</summary><div>'+t+'</div></details>'; };   // 제목 아래 설명은 눌러야 나옴 (칸이 넓어지지 않게)
 
   var h='<table style="width:100%;border-collapse:collapse;min-width:700px;font-family:Pretendard,sans-serif;">';
 
   // ── 헤더 행1: 컬럼 제목 ──
   h+='<thead>';
   h+='<tr style="background:#F8FAFC;">';
-  h+='<th style="padding:16px 18px;text-align:left;font-size:15px;font-weight:700;color:#475569;border-bottom:2px solid #E2E8F0;white-space:nowrap;">직업</th>';
-  h+='<th style="padding:16px 18px;text-align:left;font-size:15px;font-weight:700;color:#475569;border-bottom:2px solid #E2E8F0;white-space:nowrap;">이름</th>';
-  h+='<th style="padding:16px 12px;text-align:center;font-size:15px;font-weight:700;color:#C2410C;border-bottom:2px solid #E2E8F0;white-space:nowrap;">🤒 결석 (일)<div style="font-size:12px;color:#94A3B8;margin-top:3px;">하루에 기본금의 1/5씩 빼요</div></th>';
-  h+='<th style="padding:16px 18px;text-align:center;font-size:15px;font-weight:700;color:#3B82F6;border-bottom:2px solid #E2E8F0;white-space:nowrap;min-width:170px;">기본금 (+)</th>';
+  h+='<th style="padding:12px 12px;text-align:left;font-size:15px;font-weight:700;color:#475569;border-bottom:2px solid #E2E8F0;white-space:nowrap;">직업</th>';
+  h+='<th style="padding:12px 12px;text-align:left;font-size:15px;font-weight:700;color:#475569;border-bottom:2px solid #E2E8F0;white-space:nowrap;">이름</th>';
+  h+='<th style="padding:12px 12px;text-align:center;font-size:15px;font-weight:700;color:#C2410C;border-bottom:2px solid #E2E8F0;white-space:nowrap;">🤒 결석 (일)'+more('하루에 기본금의 1/5씩 빼요')+'</th>';
+  h+='<th style="padding:12px 12px;text-align:center;font-size:15px;font-weight:700;color:#3B82F6;border-bottom:2px solid #E2E8F0;white-space:nowrap;">기본금 (+)</th>';
   cols.forEach(function(col){
     var cc=col.type==='deduct'?'#EF4444':'#10B981';
     var sign=col.type==='deduct'?'(-)':'(+)';
-    var hint=isIncomeTaxCol(col)?'<div style="font-size:12px;color:#94A3B8;margin-top:3px;">기본금의 10% · 총 자산(카드+은행+주식) '+INCOME_TAX_RICH_LINE.toLocaleString()+' 머니 이상은 20%</div>':'';
-    h+='<th style="padding:16px 18px;text-align:center;font-size:15px;font-weight:700;color:'+cc+';border-bottom:2px solid #E2E8F0;white-space:nowrap;min-width:150px;">'+esc(col.name)+' '+sign+hint+'</th>';
+    var hint=isIncomeTaxCol(col)?more('기본금의 10% · 총 자산(카드+은행+주식) '+INCOME_TAX_RICH_LINE.toLocaleString()+' 머니 이상은 20%'):'';
+    h+='<th style="padding:12px 12px;text-align:center;font-size:15px;font-weight:700;color:'+cc+';border-bottom:2px solid #E2E8F0;white-space:nowrap;">'+esc(col.name)+' '+sign+hint+'</th>';
   });
   var hasRent=payrollHasRent();
-  if(hasRent) h+='<th style="padding:16px 18px;text-align:center;font-size:15px;font-weight:700;color:#B45309;border-bottom:2px solid #E2E8F0;white-space:nowrap;min-width:150px;background:#FFFBEB;">🏠 연체 월세 상환 (-)<div style="font-size:12px;color:#94A3B8;margin-top:3px;">연체 중인 학생만 · 월급에서 먼저 갚아요</div></th>';
-  h+='<th style="padding:16px 18px;text-align:center;font-size:15px;font-weight:700;color:#10B981;border-bottom:2px solid #E2E8F0;white-space:nowrap;background:#F0FDF4;min-width:130px;">실수령액</th>';
+  if(hasRent) h+='<th style="padding:12px 12px;text-align:center;font-size:15px;font-weight:700;color:#B45309;border-bottom:2px solid #E2E8F0;white-space:nowrap;background:#FFFBEB;">🏠 연체 월세 상환 (-)'+more('연체 중인 학생만 · 월급에서 먼저 갚아요')+'</th>';
+  h+='<th style="padding:12px 12px;text-align:center;font-size:15px;font-weight:700;color:#10B981;border-bottom:2px solid #E2E8F0;white-space:nowrap;background:#F0FDF4;">실수령액</th>';
   h+='</tr>';
 
   // ── 헤더 행2: 일괄 입력 컨트롤 ──
   h+='<tr style="background:#FAFBFF;border-bottom:2px solid #E2E8F0;">';
-  h+='<td colspan="2" style="padding:10px 18px;text-align:center;">';
+  h+='<td colspan="2" style="padding:8px 12px;text-align:center;">';
   h+='  <span style="font-size:13px;font-weight:700;color:#64748B;background:#E2E8F0;padding:5px 12px;border-radius:20px;">일괄 입력</span>';
   h+='  <div class="sp-order-tip">⠿ 를 끌어서 순서 바꾸기 · <a href="javascript:void(0)" onclick="resetPayrollOrder()">번호순으로</a></div>';
   h+='</td>';
-  h+='<td style="padding:10px 12px;text-align:center;"><button class="sp-abs-clear" onclick="clearPayAbs()">모두 지우기</button></td>';
+  h+='<td style="padding:8px 12px;text-align:center;"><button class="sp-abs-clear" onclick="clearPayAbs()">모두 지우기</button></td>';
   // 기본금 일괄
   h+='<td style="padding:10px 12px;text-align:center;">';
   h+='  <div style="display:flex;flex-direction:column;gap:6px;align-items:center;">';
@@ -4459,17 +4468,17 @@ function renderSmartPayrollTable(){
     var netCalc=base;
     var isZero = String(s.studentNo)==='0';
     h+='<tr data-sno="'+esc(s.studentNo)+'" style="border-bottom:1px solid #F1F5F9;" onmouseover="this.style.background=\'#FAFBFF\'" onmouseout="this.style.background=\'white\'">';
-    h+='<td style="padding:14px 18px;white-space:nowrap;">';
+    h+='<td style="padding:10px 12px;white-space:nowrap;">';
     h+= isZero ? '<span class="sp-handle off" title="선생님(0번)은 항상 맨 아래예요">📌</span>'
                : '<span class="sp-handle" title="끌어서 순서 바꾸기" onpointerdown="payrollDragStart(event,this)">⠿</span>';
     h+='  <span style="background:#EEF2FF;color:#4338CA;font-size:14px;font-weight:700;padding:5px 12px;border-radius:20px;">'+esc(s.job||'국민')+'</span>';
     h+='</td>';
-    h+='<td style="padding:14px 18px;">';
+    h+='<td style="padding:10px 12px;">';
     h+='  <div style="font-size:17px;font-weight:700;color:#1E293B;">'+esc(s.name||'')+'</div>';
     h+='  <div style="font-size:13px;color:#94A3B8;white-space:nowrap;">'+s.studentNo+'번 · 총 자산 '+totalAssetsOf(s).toLocaleString()+(incomeTaxRate(s)>0.1?' <span style="background:#FFE4E6;color:#E11D48;font-size:11px;font-weight:700;padding:1px 7px;border-radius:10px;">소득세 20%</span>':'')+'</div>';
     h+='</td>';
-    h+='<td style="padding:14px 12px;text-align:center;">'+(isZero?'<span style="color:#CBD5E1;">-</span>':'<div class="sp-abs" id="sp-abs-'+idx+'" role="group" aria-label="'+esc(s.name||'')+' 결석 일수">'+[1,2,3,4,5].map(function(n){ return '<button type="button" aria-pressed="false" title="'+n+'일 결석" onclick="setPayAbs('+idx+','+n+')">'+n+'</button>'; }).join('')+'</div>')+'</td>';
-    h+='<td style="padding:14px 18px;text-align:center;">';
+    h+='<td style="padding:10px 12px;text-align:center;">'+(isZero?'<span style="color:#CBD5E1;">-</span>':'<div class="sp-abs" id="sp-abs-'+idx+'" role="group" aria-label="'+esc(s.name||'')+' 결석 일수">'+[1,2,3,4,5].map(function(n){ return '<button type="button" aria-pressed="false" title="'+n+'일 결석" onclick="setPayAbs('+idx+','+n+')">'+n+'</button>'; }).join('')+'</div>')+'</td>';
+    h+='<td style="padding:10px 12px;text-align:center;">';
     h+='  <input type="number" id="sp-base-'+idx+'" value="'+base+'" min="0" onchange="onBaseChange('+idx+')"';
     h+='    style="width:90px;padding:9px 10px;border:2px solid #BFDBFE;border-radius:10px;font-size:16px;font-weight:700;text-align:center;color:#3B82F6;font-family:Pretendard,sans-serif;outline:none;">';
     h+='<div class="sp-absnote" id="sp-absnote-'+idx+'"></div></td>';
@@ -4478,7 +4487,7 @@ function renderSmartPayrollTable(){
       if(col.type==='deduct') netCalc-=cv; else netCalc+=cv;
       var bc=col.type==='deduct'?'#FECACA':'#A7F3D0';
       var tc=col.type==='deduct'?'#EF4444':'#10B981';
-      h+='<td style="padding:14px 18px;text-align:center;">';
+      h+='<td style="padding:10px 12px;text-align:center;">';
       h+='  <input type="number" id="sp-col-'+idx+'-'+cidx+'" value="'+cv+'" min="0" onchange="updateNetPay('+idx+')"';
       h+='    style="width:90px;padding:9px 10px;border:2px solid '+bc+';border-radius:10px;font-size:16px;font-weight:600;text-align:center;color:'+tc+';font-family:Pretendard,sans-serif;outline:none;">';
       h+='</td>';
@@ -4486,12 +4495,12 @@ function renderSmartPayrollTable(){
     if(hasRent){
       var rd=_rentDues[String(s.studentNo)], due=rd?(rd.due||0):0;
       netCalc-=due;
-      h+='<td style="padding:14px 18px;text-align:center;background:#FFFBEB;">';
+      h+='<td style="padding:10px 12px;text-align:center;background:#FFFBEB;">';
       h+= due>0 ? '<input type="number" id="sp-rent-'+idx+'" value="'+due+'" min="0" max="'+due+'" onchange="this.value=Math.max(0,Math.min('+due+',parseInt(this.value)||0));updateNetPay('+idx+')" style="width:90px;padding:9px 10px;border:2px solid #FCD34D;border-radius:10px;font-size:16px;font-weight:600;text-align:center;color:#B45309;font-family:Pretendard,sans-serif;outline:none;"><div style="font-size:12px;color:#B45309;margin-top:2px;">'+(rd.plan?'분할 이번 주 몫':'남은 연체 '+Number(rd.total).toLocaleString())+'</div>'
                   : '<span style="color:#CBD5E1;">-</span>';
       h+='</td>';
     }
-    h+='<td style="padding:14px 18px;text-align:center;background:#F0FDF4;">';
+    h+='<td style="padding:10px 12px;text-align:center;background:#F0FDF4;">';
     h+='  <span id="sp-net-'+idx+'" style="font-family:Jua,sans-serif;font-size:26px;color:'+(netCalc>=0?'#10B981':'#EF4444')+';">'+netCalc.toLocaleString()+'</span>';
     h+='  <div style="font-size:12px;color:#94A3B8;margin-top:2px;">머니</div>';
     h+='</td>';
@@ -4502,22 +4511,22 @@ function renderSmartPayrollTable(){
   // ── Footer: 합계 행 ──
   h+='<tfoot>';
   h+='<tr style="background:linear-gradient(135deg,#1E293B 0%,#334155 100%);">';
-  h+='<td colspan="3" style="padding:16px 18px;text-align:center;">';
+  h+='<td colspan="3" style="padding:12px 12px;text-align:center;">';
   h+='  <span style="font-family:Jua,sans-serif;font-size:16px;color:white;">📊 합 계</span>';
   h+='</td>';
-  h+='<td style="padding:16px 18px;text-align:center;">';
+  h+='<td style="padding:12px 12px;text-align:center;">';
   h+='  <div style="font-size:12px;color:#94A3B8;margin-bottom:3px;">총 기본금</div>';
   h+='  <div id="total-base" style="font-family:Jua,sans-serif;font-size:20px;color:#93C5FD;">0</div>';
   h+='</td>';
   cols.forEach(function(col,cidx){
     var tc=col.type==='deduct'?'#FCA5A5':'#6EE7B7';
-    h+='<td style="padding:16px 18px;text-align:center;">';
+    h+='<td style="padding:12px 12px;text-align:center;">';
     h+='  <div style="font-size:12px;color:#94A3B8;margin-bottom:3px;">'+esc(col.name)+' 합계</div>';
     h+='  <div id="total-col-'+cidx+'" style="font-family:Jua,sans-serif;font-size:20px;color:'+tc+';">0</div>';
     h+='</td>';
   });
-  if(hasRent) h+='<td style="padding:16px 18px;text-align:center;"><div style="font-size:12px;color:#94A3B8;margin-bottom:3px;">연체 월세 상환 합계</div><div id="total-rent" style="font-family:Jua,sans-serif;font-size:20px;color:#FCD34D;">0</div></td>';
-  h+='<td style="padding:16px 18px;text-align:center;background:rgba(16,185,129,0.15);">';
+  if(hasRent) h+='<td style="padding:12px 12px;text-align:center;"><div style="font-size:12px;color:#94A3B8;margin-bottom:3px;">연체 월세 상환 합계</div><div id="total-rent" style="font-family:Jua,sans-serif;font-size:20px;color:#FCD34D;">0</div></td>';
+  h+='<td style="padding:12px 12px;text-align:center;background:rgba(16,185,129,0.15);">';
   h+='  <div style="font-size:12px;color:#6EE7B7;margin-bottom:3px;">총 실수령액</div>';
   h+='  <div id="total-net" style="font-family:Jua,sans-serif;font-size:26px;color:#34D399;">0</div>';
   h+='  <div style="font-size:12px;color:#6EE7B7;margin-top:2px;">머니</div>';
@@ -4822,10 +4831,16 @@ function addColSetting(){
 }
 
 function applyColSettings(){
-  _payrollColumns=_tempColumns.slice();
-  closeColModal();
-  renderSmartPayrollTable();
-  showToast('✅ 항목 설정이 적용되었습니다.');
+  var list=_tempColumns.slice();
+  showLoading();
+  google.script.run.withSuccessHandler(function(r){
+    hideLoading();
+    if(!r||!r.success) return alert((r&&r.msg)||'항목을 저장하지 못했어요.');
+    _payrollColumns=r.items;
+    closeColModal();
+    renderSmartPayrollTable();
+    showToast('✅ '+r.msg);
+  }).withFailureHandler(function(e){ hideLoading(); alert('오류: '+e.message); }).setPayrollItems(_adminCC, JSON.stringify(list), _isTeacher===true);
 }
 
 // ============================================================
@@ -5944,7 +5959,13 @@ async function printDoc(h, fitOne, fileName){
   document.body.appendChild(fr);
   var doc=fr.contentWindow.document; doc.open(); doc.write(h); doc.close();
   var fit=function(){
-    if(!fitOne) return;
+    if(!fitOne){   // ✂️ 개인 명세서: 내용이 칸보다 긴 학생만 그 칸의 글자를 조금씩 줄여 금액이 잘리지 않게
+      [].forEach.call(doc.querySelectorAll('.slip'), function(s){
+        var fs=parseFloat(doc.defaultView.getComputedStyle(s).fontSize)||12;
+        while((s.scrollHeight>s.clientHeight || s.scrollWidth>s.clientWidth) && fs>6){ fs-=0.25; s.style.fontSize=fs+'px'; }
+      });
+      return;
+    }
     var root=doc.documentElement, fs0=parseFloat(getComputedStyle(root).getPropertyValue('--fs'))||14;
     var setFs=function(fs){ root.style.setProperty('--fs', fs+'px'); root.style.setProperty('--pd', Math.max(2,Math.round(fs*0.3))+'px '+Math.max(3,Math.round(fs*0.45))+'px'); };
     var tryAt=function(land){
@@ -6004,15 +6025,15 @@ function payrollPrintData(){
 function buildPayslipsHtml(title){
   var D=payrollPrintData(), cols=D.cols, rows=D.rows; if(!rows.length) return '';
   var now=new Date(), w=function(n){ return Number(n||0).toLocaleString(); };
-  var lines=1+cols.length+(D.hasDed?1:0)+(D.hasRent?1:0), fs=lines<=4?13:lines<=6?11.5:lines<=8?10:9;
+  var lines=1+cols.length+(D.hasDed?1:0)+(D.hasRent?1:0), two=lines>7, fs=lines<=4?13:lines<=6?11.5:10.5;   // 줄이 많으면 항목을 두 칸으로 나란히
   var date=now.getFullYear()+'.'+(now.getMonth()+1)+'.'+now.getDate();
   var slip=function(r){
-    var it='<div class="ln"><span>기본금'+(r.abs?' (결석 '+r.abs+'일)':'')+'</span><b>'+w(r.base)+'</b></div>'+
+    var it='<div class="ln full"><span>기본금'+(r.abs?' (결석 '+r.abs+'일)':'')+'</span><b>'+w(r.base)+'</b></div>'+
       cols.map(function(c,i){ var d=c.type==='deduct', v=r.vals[i]; return '<div class="ln '+(d?'ded':'add')+'"><span>'+esc(c.name)+'</span><b>'+(v?(d?'−':'+')+w(v):'-')+'</b></div>'; }).join('')+
       (D.hasDed?'<div class="ln tax"><span>🏛️ 세금 합계</span><b>'+w(r.tax)+'</b></div>':'')+
       (D.hasRent?'<div class="ln rent"><span>🏠 연체 월세</span><b>'+(r.rent?'−'+w(r.rent):'-')+'</b></div>':'');
     return '<div class="slip"><div class="st">💰 '+esc(title)+'</div><div class="who"><b>'+esc(r.no)+'번 '+esc(r.name)+'</b><span>'+esc(r.job)+'</span></div>'+
-      '<div class="its">'+it+'</div><div class="net"><span>실수령액</span><b>'+w(r.net)+' <small>머니</small></b></div><div class="dt">'+date+(D.hasDed?' · 세금은 국고로':'')+'</div></div>';
+      '<div class="its'+(two?' two':'')+'">'+it+'</div><div class="net"><span>실수령액</span><b>'+w(r.net)+' <small>머니</small></b></div><div class="dt">'+date+(D.hasDed?' · 세금은 국고로':'')+'</div></div>';
   };
   var pages=[]; for(var i=0;i<rows.length;i+=15) pages.push(rows.slice(i,i+15));
   var h='<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>'+esc(title)+'</title>'+
@@ -6023,9 +6044,11 @@ function buildPayslipsHtml(title){
     '.page{width:194mm;height:280mm;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(5,1fr);break-after:page;page-break-after:always;overflow:hidden}'+
     '.page:last-child{break-after:auto;page-break-after:auto}'+
     '.slip{border:1px dashed #94A3B8;padding:2.5mm 3mm;display:flex;flex-direction:column;overflow:hidden}'+
-    '.st{font-family:Jua,sans-serif;font-size:1.05em;color:#B45309;border-bottom:2px solid #F59E0B;padding-bottom:1mm;margin-bottom:1.2mm;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'+
-    '.who{display:flex;justify-content:space-between;align-items:baseline;gap:4px;margin-bottom:1mm}.who b{font-size:1.15em}.who span{color:#64748B;font-size:.9em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'+
-    '.its{flex:1}.ln{display:flex;justify-content:space-between;padding:.35mm 0;border-bottom:1px dotted #E2E8F0}.ln b{font-variant-numeric:tabular-nums}'+
+    '.st{font-family:Jua,sans-serif;font-size:1.05em;color:#B45309;border-bottom:2px solid #F59E0B;padding-bottom:1mm;margin-bottom:1.2mm;overflow-wrap:anywhere}'+
+    // 직업이 길면 이름 아랫줄로 내려가 모두 보임 (이름이 밀려 세로로 꺾이지 않게)
+    '.who{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:0 6px;margin-bottom:1mm}.who b{font-size:1.15em;max-width:100%;overflow-wrap:anywhere}.who span{color:#64748B;font-size:.9em;max-width:100%;word-break:keep-all;overflow-wrap:anywhere}'+
+    '.its{flex:1}.ln{display:flex;justify-content:space-between;gap:4px;padding:.1em 0;border-bottom:1px dotted #E2E8F0}.ln b{font-variant-numeric:tabular-nums;white-space:nowrap}'+
+    '.its.two{display:grid;grid-template-columns:1fr 1fr;gap:0 10px;align-content:start}.two .full,.two .tax,.two .rent{grid-column:1/-1}'+
     '.ln.ded b{color:#DC2626}.ln.add b{color:#059669}.ln.tax{color:#9A3412;font-weight:700;background:#FFF7ED}.ln.rent b{color:#B45309}'+
     '.net{display:flex;justify-content:space-between;align-items:baseline;background:#ECFDF5;border-radius:2mm;padding:1mm 2mm;margin-top:1mm}.net span{color:#047857;font-weight:700}.net b{font-family:Jua,sans-serif;font-weight:400;font-size:1.45em;color:#047857}.net small{font-size:.6em}'+
     '.dt{font-size:.78em;color:#94A3B8;text-align:right;margin-top:.6mm}'+

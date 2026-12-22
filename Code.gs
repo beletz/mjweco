@@ -2063,6 +2063,41 @@ function getSalaryTable(classCode) {
   } catch(e) { return { success: false, msg: e.message }; }
 }
 
+// 스마트 월급의 수입·지출 항목 — 시트 PayrollItems [학급코드, 항목JSON]. 정한 적 없으면 items: null
+//  항목: {id, name, type: 'deduct'|'income', valueType: 'rate'|'fixed'|'individual', rate, amount}
+function getPayrollItems(classCode) {
+  try {
+    var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('PayrollItems'), cc = cleanText(classCode);
+    var d = sh ? sh.getDataRange().getValues() : [];
+    for (var i = 1; i < d.length; i++) if (cleanText(d[i][0]) === cc) return { success: true, items: JSON.parse(String(d[i][1] || '[]')) };
+    return { success: true, items: null };
+  } catch (e) { return { success: false, msg: e.message }; }
+}
+
+function setPayrollItems(classCode, itemsJson, byTeacher) {
+  try {
+    if (byTeacher !== true) return { success: false, msg: '항목은 선생님만 바꿀 수 있어요.' };
+    var raw = JSON.parse(itemsJson || '[]'), cc = cleanText(classCode), items = [], bad = '';
+    if (!Array.isArray(raw)) return { success: false, msg: '항목 형식이 올바르지 않아요.' };
+    if (raw.length > 20) return { success: false, msg: '항목은 20개까지 넣을 수 있어요.' };
+    raw.forEach(function (x, i) {
+      var it = { id: String(x.id || 'col_' + i), name: String(x.name || '').trim().slice(0, 20), type: x.type === 'income' ? 'income' : 'deduct',
+                 valueType: x.valueType === 'rate' || x.valueType === 'fixed' ? x.valueType : 'individual' };
+      if (!it.name) bad = bad || '항목 이름을 적어 주세요.';
+      if (it.valueType === 'rate') { it.rate = Number(x.rate) || 0; if (it.rate < 0 || it.rate > 100) bad = bad || '"' + it.name + '" 비율은 0~100 사이로 적어 주세요.'; }
+      if (it.valueType === 'fixed') { it.amount = Number(x.amount) || 0; if (it.amount < 0) bad = bad || '"' + it.name + '" 금액은 0 이상으로 적어 주세요.'; }
+      items.push(it);
+    });
+    if (bad) return { success: false, msg: bad };
+    var ss = SpreadsheetApp.getActiveSpreadsheet(), sh = ss.getSheetByName('PayrollItems'), json = JSON.stringify(items), ok = { success: true, items: items, msg: '수입·지출 항목을 저장했어요. 새로고침해도 그대로 남아요.' };
+    if (!sh) { sh = ss.insertSheet('PayrollItems'); sh.appendRow(['학급코드', '항목JSON']); }
+    var d = sh.getDataRange().getValues();
+    for (var i = 1; i < d.length; i++) if (cleanText(d[i][0]) === cc) { sh.getRange(i + 1, 2).setValue(json); return ok; }
+    sh.appendRow([cc, json]);
+    return ok;
+  } catch (e) { return { success: false, msg: e.message }; }
+}
+
 function setSalaryTable(classCode, tableJson, civilServants) {
   try {
     var ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -4020,7 +4055,7 @@ var BACKUP_SHEETS = ['Students', 'Transactions', 'Deposits', 'BankSettings', 'De
   'RealEstate', 'RentDebts', 'SeatMap', 'StockMarket', 'StockHoldings', 'SalaryTable', 'StudentOrder', 'CurrencySettings',
   'CreditPending', 'CreditGradeSettings', 'CreditCoupons', 'CreditCouponSettings', 'Homework', 'HomeworkStatus', 'HomeworkCreditSettings',
   'WholesaleItems', 'WholesaleSales', 'WholesaleStock', 'WholesaleCorpTax', 'FineLaw', 'FineRequests', 'Avatars', 'AvatarPrices',
-  'SnackMenu', 'SnackRequests', 'Newsroom', 'DonationSettings', 'MonthSettle', 'Lottery', 'Assessments', 'BudgetVotes'];
+  'SnackMenu', 'SnackRequests', 'Newsroom', 'DonationSettings', 'MonthSettle', 'Lottery', 'Assessments', 'BudgetVotes', 'PayrollItems'];
 
 function exportClassBackup(classCode, byTeacher) {
   try {
