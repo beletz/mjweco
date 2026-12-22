@@ -4261,14 +4261,37 @@ function incomeTaxFor(base, s){
   return Math.floor(base*incomeTaxRate(s));
 }
 // 기본금을 바꾸면 그 학생의 소득세를 다시 계산한 뒤 실수령액을 고침 (소득세 칸은 손으로 고쳐 쓸 수도 있음)
+// 결석을 체크하거나 기본금을 바꾸면 비율(%) 항목도 받을 기본금으로 다시 계산
 function onBaseChange(idx){
-  var base=parseInt(($('sp-base-'+idx)||{}).value)||0;
+  var base=payBase(idx);
   getEffectiveCols().forEach(function(col,cidx){
-    if(!isIncomeTaxCol(col)) return;
-    var el=$('sp-col-'+idx+'-'+cidx);
-    if(el) el.value=incomeTaxFor(base, _payrollList[idx]);
+    var el=$('sp-col-'+idx+'-'+cidx); if(!el) return;
+    if(isIncomeTaxCol(col)) el.value=incomeTaxFor(base, _payrollList[idx]);
+    else if(col.valueType==='rate') el.value=Math.floor(base*(col.rate/100));
   });
   updateNetPay(idx);
+}
+
+// ── 🤒 결석 일수(1~5일): 받을 기본금 = 기본금 − (기본금 ÷ 5일 × 결석 일수). 소수점은 버림, 5일 결석이면 0 ──
+//  기본금 칸(sp-base)에는 원래 기본금이 그대로 남고, 계산·지급·인쇄는 모두 payBase()를 씀
+var _payAbs={};   // 표의 줄 번호 → 결석 일수 (표를 새로 그리면 비움)
+function payBase(idx){
+  var base=parseInt(($('sp-base-'+idx)||{}).value)||0;
+  return Math.floor(base*(5-(_payAbs[idx]||0))/5);
+}
+function setPayAbs(idx, n){
+  if(_payAbs[idx]===n) delete _payAbs[idx]; else _payAbs[idx]=n;   // 같은 숫자를 또 누르면 해제
+  onBaseChange(idx);
+}
+function clearPayAbs(){
+  var on=Object.keys(_payAbs); _payAbs={}; on.forEach(function(i){ onBaseChange(Number(i)); });
+  showToast('✅ 결석 표시를 모두 지웠어요.');
+}
+// 결석 단추 색과 '−1,200 → 1,800' 안내를 지금 값으로
+function drawPayAbs(idx){
+  var n=_payAbs[idx]||0, box=$('sp-abs-'+idx), nt=$('sp-absnote-'+idx);
+  if(box) [].forEach.call(box.children,function(b,i){ var on=i+1===n; b.classList.toggle('on',on); b.setAttribute('aria-pressed',on); });
+  if(nt){ var full=parseInt(($('sp-base-'+idx)||{}).value)||0, pay=payBase(idx); nt.textContent=n ? '−'+(full-pay).toLocaleString()+' → '+pay.toLocaleString() : ''; }
 }
 
 function initSmartPayroll(){
@@ -4372,6 +4395,7 @@ function initSmartPayrollDraw2(){
 function renderSmartPayrollTable(){
   var c=$('smart-payroll-table'); if(!c||!_stuList.length) return;
   _payrollList=sortByClassOrder(_stuList);   // ★ 표를 그린 순간의 명단을 따로 기억 (나중에 명단이 새로고침돼도 칸이 어긋나지 않게). 정한 순서 → 번호순, 0번은 맨 아래
+  _payAbs={};
   var cols=getEffectiveCols();
 
   var h='<table style="width:100%;border-collapse:collapse;min-width:700px;font-family:Pretendard,sans-serif;">';
@@ -4381,6 +4405,7 @@ function renderSmartPayrollTable(){
   h+='<tr style="background:#F8FAFC;">';
   h+='<th style="padding:16px 18px;text-align:left;font-size:15px;font-weight:700;color:#475569;border-bottom:2px solid #E2E8F0;white-space:nowrap;">직업</th>';
   h+='<th style="padding:16px 18px;text-align:left;font-size:15px;font-weight:700;color:#475569;border-bottom:2px solid #E2E8F0;white-space:nowrap;">이름</th>';
+  h+='<th style="padding:16px 12px;text-align:center;font-size:15px;font-weight:700;color:#C2410C;border-bottom:2px solid #E2E8F0;white-space:nowrap;">🤒 결석 (일)<div style="font-size:12px;color:#94A3B8;margin-top:3px;">하루에 기본금의 1/5씩 빼요</div></th>';
   h+='<th style="padding:16px 18px;text-align:center;font-size:15px;font-weight:700;color:#3B82F6;border-bottom:2px solid #E2E8F0;white-space:nowrap;min-width:170px;">기본금 (+)</th>';
   cols.forEach(function(col){
     var cc=col.type==='deduct'?'#EF4444':'#10B981';
@@ -4399,6 +4424,7 @@ function renderSmartPayrollTable(){
   h+='  <span style="font-size:13px;font-weight:700;color:#64748B;background:#E2E8F0;padding:5px 12px;border-radius:20px;">일괄 입력</span>';
   h+='  <div class="sp-order-tip">⠿ 를 끌어서 순서 바꾸기 · <a href="javascript:void(0)" onclick="resetPayrollOrder()">번호순으로</a></div>';
   h+='</td>';
+  h+='<td style="padding:10px 12px;text-align:center;"><button class="sp-abs-clear" onclick="clearPayAbs()">모두 지우기</button></td>';
   // 기본금 일괄
   h+='<td style="padding:10px 12px;text-align:center;">';
   h+='  <div style="display:flex;flex-direction:column;gap:6px;align-items:center;">';
@@ -4440,12 +4466,13 @@ function renderSmartPayrollTable(){
     h+='</td>';
     h+='<td style="padding:14px 18px;">';
     h+='  <div style="font-size:17px;font-weight:700;color:#1E293B;">'+esc(s.name||'')+'</div>';
-    h+='  <div style="font-size:13px;color:#94A3B8;">'+s.studentNo+'번 · 총 자산 '+totalAssetsOf(s).toLocaleString()+(incomeTaxRate(s)>0.1?' <span style="background:#FFE4E6;color:#E11D48;font-size:11px;font-weight:700;padding:1px 7px;border-radius:10px;">소득세 20%</span>':'')+'</div>';
+    h+='  <div style="font-size:13px;color:#94A3B8;white-space:nowrap;">'+s.studentNo+'번 · 총 자산 '+totalAssetsOf(s).toLocaleString()+(incomeTaxRate(s)>0.1?' <span style="background:#FFE4E6;color:#E11D48;font-size:11px;font-weight:700;padding:1px 7px;border-radius:10px;">소득세 20%</span>':'')+'</div>';
     h+='</td>';
+    h+='<td style="padding:14px 12px;text-align:center;">'+(isZero?'<span style="color:#CBD5E1;">-</span>':'<div class="sp-abs" id="sp-abs-'+idx+'" role="group" aria-label="'+esc(s.name||'')+' 결석 일수">'+[1,2,3,4,5].map(function(n){ return '<button type="button" aria-pressed="false" title="'+n+'일 결석" onclick="setPayAbs('+idx+','+n+')">'+n+'</button>'; }).join('')+'</div>')+'</td>';
     h+='<td style="padding:14px 18px;text-align:center;">';
     h+='  <input type="number" id="sp-base-'+idx+'" value="'+base+'" min="0" onchange="onBaseChange('+idx+')"';
     h+='    style="width:90px;padding:9px 10px;border:2px solid #BFDBFE;border-radius:10px;font-size:16px;font-weight:700;text-align:center;color:#3B82F6;font-family:Pretendard,sans-serif;outline:none;">';
-    h+='</td>';
+    h+='<div class="sp-absnote" id="sp-absnote-'+idx+'"></div></td>';
     cols.forEach(function(col,cidx){
       var cv=isIncomeTaxCol(col)?incomeTaxFor(base,s):(col.valueType==='rate'?Math.floor(base*(col.rate/100)):(col.amount||0));
       if(col.type==='deduct') netCalc-=cv; else netCalc+=cv;
@@ -4475,7 +4502,7 @@ function renderSmartPayrollTable(){
   // ── Footer: 합계 행 ──
   h+='<tfoot>';
   h+='<tr style="background:linear-gradient(135deg,#1E293B 0%,#334155 100%);">';
-  h+='<td colspan="2" style="padding:16px 18px;text-align:center;">';
+  h+='<td colspan="3" style="padding:16px 18px;text-align:center;">';
   h+='  <span style="font-family:Jua,sans-serif;font-size:16px;color:white;">📊 합 계</span>';
   h+='</td>';
   h+='<td style="padding:16px 18px;text-align:center;">';
@@ -4542,8 +4569,8 @@ function bulkFillCol(cidx){
 
 function updateNetPay(idx){
   var cols=getEffectiveCols();
-  var base=parseInt(($('sp-base-'+idx)||{}).value)||0;
-  var net=base;
+  drawPayAbs(idx);
+  var net=payBase(idx);
   cols.forEach(function(col,cidx){
     var v=parseInt(($('sp-col-'+idx+'-'+cidx)||{}).value)||0;
     if(col.type==='deduct') net-=v; else net+=v;
@@ -4560,7 +4587,7 @@ function updatePayrollTotals(){
   var totalBase=0, totalNet=0, totalRent=0;
   var colTotals=cols.map(function(){ return 0; });
   _payrollList.forEach(function(s,idx){
-    var base=parseInt(($('sp-base-'+idx)||{}).value)||0;
+    var base=payBase(idx);
     totalBase+=base;
     var net=base;
     cols.forEach(function(col,cidx){
@@ -4674,7 +4701,7 @@ async function executeSmartPayrollUI(){
   var taxTotal=0;
   _payrollList.forEach(function(s,idx){
     var baseEl=$('sp-base-'+idx); if(!baseEl) return;
-    var net=parseInt(baseEl.value)||0, tax=0;
+    var net=payBase(idx), tax=0, abs=_payAbs[idx]||0;
     cols.forEach(function(col,cidx){
       var v=parseInt(($('sp-col-'+idx+'-'+cidx)||{}).value)||0;
       if(col.type==='deduct'){ net-=v; tax+=v; } else net+=v;
@@ -4682,9 +4709,9 @@ async function executeSmartPayrollUI(){
     if(net===0) return;   // 0 머니는 지급하지 않음 (내역에 빈 기록이 쌓이지 않게)
     // 🏠 연체 월세: 월급(net)을 넣은 뒤 이 금액만큼 먼저 갚음 → 카드에 남는 돈 = net - rent
     var rentEl=$('sp-rent-'+idx), rent=rentEl?Math.max(0,parseInt(rentEl.value)||0):0;
-    payroll.push({studentNo:String(s.studentNo), netPay:net, rentRepay: rentEl?rent:undefined, tax:tax});   // tax: 🏛️ 국고로 가는 세금
+    payroll.push({studentNo:String(s.studentNo), netPay:net, rentRepay: rentEl?rent:undefined, tax:tax, absent:abs||undefined});   // tax: 🏛️ 국고로 가는 세금
     taxTotal+=tax;
-    lines.push(s.studentNo+'번 '+(s.name||'')+' : '+(net-rent>0?'+':'')+(net-rent).toLocaleString()+' 머니'+(rent?' (🏠 연체 월세 '+rent.toLocaleString()+' 먼저 갚음)':''));
+    lines.push(s.studentNo+'번 '+(s.name||'')+' : '+(net-rent>0?'+':'')+(net-rent).toLocaleString()+' 머니'+(abs?' (🤒 결석 '+abs+'일)':'')+(rent?' (🏠 연체 월세 '+rent.toLocaleString()+' 먼저 갚음)':''));
     total+=net-rent;
   });
   if(!payroll.length) return alert('지급할 금액이 없습니다.\n기본급이나 항목 금액을 입력해 주세요.');
@@ -5966,10 +5993,10 @@ function payrollPrintData(){
   var rows=[], tot={base:0, cols:cols.map(function(){ return 0; }), tax:0, rent:0, net:0};
   _payrollList.forEach(function(s,idx){
     if(String(s.studentNo)==='0' || !$('sp-base-'+idx)) return;
-    var base=num('sp-base-'+idx), net=base, tax=0, vals=cols.map(function(col,c){ var v=num('sp-col-'+idx+'-'+c); if(col.type==='deduct'){ net-=v; tax+=v; } else net+=v; tot.cols[c]+=v; return v; });
+    var base=payBase(idx), net=base, tax=0, vals=cols.map(function(col,c){ var v=num('sp-col-'+idx+'-'+c); if(col.type==='deduct'){ net-=v; tax+=v; } else net+=v; tot.cols[c]+=v; return v; });
     var rent=num('sp-rent-'+idx); net-=rent;
     tot.base+=base; tot.tax+=tax; tot.rent+=rent; tot.net+=net;
-    rows.push({no:s.studentNo, name:s.name||'', job:s.job||'국민', base:base, vals:vals, tax:tax, rent:rent, net:net});
+    rows.push({no:s.studentNo, name:s.name||'', job:s.job||'국민', base:base, abs:_payAbs[idx]||0, vals:vals, tax:tax, rent:rent, net:net});
   });
   return {cols:cols, hasRent:hasRent, hasDed:hasDed, rows:rows, tot:tot};
 }
@@ -5980,7 +6007,7 @@ function buildPayslipsHtml(title){
   var lines=1+cols.length+(D.hasDed?1:0)+(D.hasRent?1:0), fs=lines<=4?13:lines<=6?11.5:lines<=8?10:9;
   var date=now.getFullYear()+'.'+(now.getMonth()+1)+'.'+now.getDate();
   var slip=function(r){
-    var it='<div class="ln"><span>기본금</span><b>'+w(r.base)+'</b></div>'+
+    var it='<div class="ln"><span>기본금'+(r.abs?' (결석 '+r.abs+'일)':'')+'</span><b>'+w(r.base)+'</b></div>'+
       cols.map(function(c,i){ var d=c.type==='deduct', v=r.vals[i]; return '<div class="ln '+(d?'ded':'add')+'"><span>'+esc(c.name)+'</span><b>'+(v?(d?'−':'+')+w(v):'-')+'</b></div>'; }).join('')+
       (D.hasDed?'<div class="ln tax"><span>🏛️ 세금 합계</span><b>'+w(r.tax)+'</b></div>':'')+
       (D.hasRent?'<div class="ln rent"><span>🏠 연체 월세</span><b>'+(r.rent?'−'+w(r.rent):'-')+'</b></div>':'');
@@ -6048,7 +6075,7 @@ function buildPayrollPrintHtml(title){
     cols.map(function(c){ return th(esc(c.name)+(c.type==='deduct'?' (−)':' (+)'), c.type==='deduct'?'ded':'add'); }).join('')+
     (hasDed?th('🏛️ 세금 합계','tax'):'')+(hasRent?th('🏠 연체 월세 (−)','rent'):'')+th('실수령액','net')+'</tr></thead><tbody>';
   rows.forEach(function(r){
-    h+='<tr><td>'+esc(r.no)+'</td><td class="name">'+esc(r.name)+'</td><td class="job">'+esc(r.job)+'</td><td class="m">'+w(r.base)+'</td>'+
+    h+='<tr><td>'+esc(r.no)+'</td><td class="name">'+esc(r.name)+'</td><td class="job">'+esc(r.job)+'</td><td class="m">'+(r.abs?'<span style="font-size:.75em;color:#C2410C;">결석 '+r.abs+'일</span> ':'')+w(r.base)+'</td>'+
       r.vals.map(function(v,c){ var d=cols[c].type==='deduct'; return '<td class="m '+(d?'ded':'add')+'">'+(v?(d?'−':'+')+w(v):'-')+'</td>'; }).join('')+
       (hasDed?'<td class="m tax">'+w(r.tax)+'</td>':'')+(hasRent?'<td class="m rent">'+(r.rent?'−'+w(r.rent):'-')+'</td>':'')+'<td class="m net">'+w(r.net)+'</td></tr>';
   });
@@ -6057,6 +6084,7 @@ function buildPayrollPrintHtml(title){
     (hasDed?'<td class="m tax">'+w(tot.tax)+'</td>':'')+(hasRent?'<td class="m">−'+w(tot.rent)+'</td>':'')+'<td class="m net">'+w(tot.net)+'</td></tr></tfoot></table>';
   var notes=[];
   if(cols.some(isIncomeTaxCol)) notes.push('소득세: 기본금의 10% (총 자산 '+INCOME_TAX_RICH_LINE.toLocaleString()+' 머니 이상은 20%)');
+  if(rows.some(function(r){ return r.abs; })) notes.push('🤒 결석한 학생의 기본금 = 원래 기본금 − (기본금 ÷ 5일 × 결석 일수)');
   if(hasRent) notes.push('🏠 연체 월세: 월급에서 먼저 갚은 금액');
   if(hasDed) notes.push('🏛️ 세금 합계 = 기본금에서 뺀 공제 항목을 모두 더한 돈 (국고로 들어가요)');
   notes.push('실수령액 = 기본금 + 수입 항목 − 세금'+(hasRent?' − 연체 월세':''));

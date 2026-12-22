@@ -112,15 +112,22 @@
     h += '<details class="bud-more"><summary>➕ 선생님이 후보 넣기</summary><div class="asm-note">🐷 "쓰지 않고 모아 두기"를 0으로 넣으면 저축도 후보가 돼요.</div>' + itemForm(true) + '</details>';
     return h + '<button class="bud-big go" onclick="budStage(\'vote\')"' + (ok < 2 ? ' disabled' : '') + '>🗳️ 후보 ' + ok + '개로 투표 시작</button>' + (ok < 2 ? '<div class="bud-hint">후보가 2개 이상 있어야 해요.</div>' : '');
   }
+  // 투표한 학생 · 안 한 학생 (선생님 화면에만)
+  function voters(r) {
+    var chip = function (s) { return '<span><b>' + E(s.no) + '</b> ' + E(s.name) + '</span>'; };
+    return '<div class="bud-who"><div class="asm-sec">✅ 투표한 학생 ' + r.did.length + '명 <small>🔒 선생님에게만 보여요</small></div>' +
+      (r.did.length ? '<div class="bud-names">' + r.did.map(chip).join('') + '</div>' : '<div class="bud-hint">아직 투표한 학생이 없어요.</div>') +
+      (r.left.length ? '<div class="asm-sec">⬜ 투표하지 않은 학생 ' + r.left.length + '명</div><div class="bud-names no">' + r.left.map(chip).join('') + '</div>' : '<div class="bud-all">🎊 모두 투표했어요!</div>') + '</div>';
+  }
   function vVote(r) {
     return turnout(r) + '<div class="asm-note">🔒 비밀투표예요. 표 수는 개표할 때 처음 보이고, 누가 무엇을 골랐는지는 선생님도 볼 수 없어요.</div>' +
       '<div class="bud-chips">' + r.items.filter(function (x) { return x.st === 'ok' && !x.out; }).map(function (x) { return '<span>' + E(x.name) + ' <b>' + won(x.cost) + '</b></span>'; }).join('') + '</div>' +
-      (r.left.length ? '<div class="asm-dnone">⬜ 아직 투표하지 않은 학생 (' + r.left.length + '명): ' + r.left.map(function (s) { return E(s.no + '번 ' + s.name); }).join(', ') + '</div>' : '<div class="bud-all">🎊 모두 투표했어요!</div>') +
+      voters(r) +
       '<div class="bud-btns"><button class="btn btn-outline" onclick="loadBudgetAdmin()">🔄 새로고침</button><button class="bud-big go" onclick="budStage(\'result\')">🎉 투표 끝내고 개표</button></div>';
   }
   function vResult(r) {
     var tie = r.top.length > 1, win = r.items.filter(function (x) { return r.top.indexOf(x.id) > -1; });
-    return turnout(r) + result(r) + '<div class="bud-btns">' + (tie ? '<button class="bud-big go" onclick="budStage(\'runoff\')">🔁 동점 후보로 결선 투표</button>' : '') +
+    return turnout(r) + result(r) + voters(r) + '<div class="bud-btns">' + (tie ? '<button class="bud-big go" onclick="budStage(\'runoff\')">🔁 동점 후보로 결선 투표</button>' : '') +
       win.map(function (x) { return '<button class="' + (tie ? 'btn btn-outline' : 'bud-big go') + '" onclick="budSpend(\'' + x.id + '\')">🏛️ ' + (tie ? '"' + E(x.name) + '" 고르기' : x.cost > 0 ? '국고에서 ' + won(x.cost) + ' 쓰기' : '이대로 확정하기') + '</button>'; }).join('') + '</div>';
   }
   window.budStart = function () {

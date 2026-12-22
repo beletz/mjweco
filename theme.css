@@ -1923,3 +1923,18 @@ button.bud-cost{cursor:pointer}
 .bud-done b{font-family:'Jua',sans-serif;font-size:25px;color:#047857}
 @media(max-width:480px){.bud-step{flex-direction:column;gap:0;font-size:14px}.bud-ti{font-size:22px}.bud-big{width:100%}}
 @media(prefers-reduced-motion:reduce){.bud-bar i{animation:none}.bud-big,.bud-card{transition:none}}
+
+/* 🤒 스마트 월급 결석 일수 (app.js setPayAbs) */
+.sp-abs{display:inline-flex;gap:4px}
+.sp-abs button{width:34px;height:34px;border:2px solid #E2E8F0;border-radius:10px;background:#fff;color:#64748B;font-size:16px;font-family:inherit;cursor:pointer}
+.sp-abs button:hover{border-color:#FB923C;color:#C2410C}
+.sp-abs button.on{background:#C2410C;border-color:#C2410C;color:#fff}
+.sp-abs button:focus-visible{outline:3px solid #F59E0B;outline-offset:1px}
+.sp-absnote{font-size:14px;color:#C2410C;margin-top:4px;white-space:nowrap}
+.sp-abs-clear{background:#FFF7ED;color:#C2410C;border:1.5px solid #FED7AA;padding:7px 12px;border-radius:8px;font-size:13px;font-family:inherit;cursor:pointer;white-space:nowrap}
+
+/* 예산 투표: 투표한 학생 목록 (선생님만) */
+.bud-who{border:2px dashed #CBD5E1;border-radius:16px;padding:12px 14px;margin-top:6px}
+.bud-names{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.bud-names span{background:#DCFCE7;color:#14532D;border-radius:999px;padding:5px 12px;font-size:15px}
+.bud-names.no span{background:#F1F5F9;color:#475569}

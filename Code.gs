@@ -2107,7 +2107,8 @@ function executeSmartPayroll(classCode, payrollJson) {
       var newCard = cardBalance + net;
       stuSheet.getRange(stuRowIdx,5).setValue(newCard);
       stuData[stuRowIdx-1][4] = newCard;   // 같은 학생이 두 번 있어도 누적되게
-      rows.push([today, cc, sno, '[스마트월급] 실수령액 '+net+'머니', net>0?net:'', net<0?Math.abs(net):'', newCard, '스마트월급']);
+      var abs = Number(item.absent); abs = abs >= 1 && abs <= 5 ? Math.floor(abs) : 0;   // 🤒 결석 일수 (기본금 나누기는 화면에서 이미 계산됨)
+      rows.push([today, cc, sno, '[스마트월급] 실수령액 '+net+'머니'+(abs ? ' (결석 '+abs+'일)' : ''), net>0?net:'', net<0?Math.abs(net):'', newCard, '스마트월급']);
       count++; total += net;
       if (net > 0) { paidSnos.push(sno); if (item.rentRepay !== undefined && item.rentRepay !== null && item.rentRepay !== '') rentCaps[sno] = Number(item.rentRepay) || 0; }
       var tx = Math.max(0, Math.round(Number(item.tax) || 0)); if (tx > 0) { taxSum += tx; taxCnt++; }   // 🏛️ 이 학생에게서 걷은 세금(공제 항목 합)
@@ -3847,7 +3848,10 @@ function _budView(ss, cc, r, sno, teacher) {
       if (open) i.votes = x.votes || 0;
       return i;
     }) };
-  if (teacher) v.left = stu.filter(function (s) { return r.voters.indexOf(s.no) === -1; });
+  if (teacher) {   // 투표한 학생·안 한 학생 이름은 선생님에게만 (무엇을 골랐는지는 저장하지 않음)
+    v.did = stu.filter(function (s) { return r.voters.indexOf(s.no) > -1; });
+    v.left = stu.filter(function (s) { return r.voters.indexOf(s.no) === -1; });
+  }
   return v;
 }
 
