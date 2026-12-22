@@ -37,7 +37,7 @@
     approveHomeworkReport: '숙제 승인', rejectHomeworkReport: '숙제 반려',
     // 국민 관리
     addStudent: '학생 추가', bulkCreateStudents: '학생 일괄 추가', updateStudent: '학생 정보 수정',
-    deleteStudent: '학생 삭제', bulkDeleteStudents: '학생 삭제', importClassBackup: '백업에서 되돌리기', saveAssessment: '📝 평가 저장', deleteAssessment: '평가 삭제', setAssessmentConfig: '평가 설정 저장', addSubjectAward: '🏅 우수 학생 선정', deleteSubjectAward: '우수 학생 기록 삭제', bulkUpdateStudents: '학생 일괄 저장', regenerateAllCodes: '접속 코드 새로 만들기',
+    deleteStudent: '학생 삭제', bulkDeleteStudents: '학생 삭제', importClassBackup: '백업에서 되돌리기', saveAssessment: '📝 평가 저장', deleteAssessment: '평가 삭제', setAssessmentConfig: '평가 설정 저장', addSubjectAward: '🏅 우수 학생 선정', deleteSubjectAward: '우수 학생 기록 삭제', startBudget: '🗳️ 투표 열기', addBudgetItem: '💡 제안', withdrawBudgetItem: '제안 거두기', reviewBudgetItem: '제안 확인', setBudgetStage: '🗳️ 투표 진행', spendBudget: '🏛️ 국고 쓰기', deleteBudgetRound: '투표 기록 삭제', bulkUpdateStudents: '학생 일괄 저장', regenerateAllCodes: '접속 코드 새로 만들기',
     // 기록·설정
     deleteActivityLog: '기록 삭제', bulkDeleteActivityLogs: '기록 일괄 삭제', editActivityLogMemo: '메모 수정', editStudentTx: '기록 수정', deleteStudentTx: '기록 삭제', setStudentAssets: '자산 수정', resetClassEconomy: '경제 초기화',
     setSalaryTable: '급여표 저장', setBankSettings: '이자율 저장', setDepositCreditSettings: '설정 저장', setDepositPenaltySettings: '하락 설정 저장',

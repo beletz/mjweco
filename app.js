@@ -246,6 +246,7 @@ function mdTab(panelId, tabEl){
   if(panelId==='md-police'){ loadPoliceAdmin(); }
   if(panelId==='md-newsroom'){ if(typeof loadNewsroom==='function') loadNewsroom(); }
   if(panelId==='md-assess'){ if(typeof loadAssessAdmin==='function') loadAssessAdmin(); }
+  if(panelId==='md-budget'){ if(typeof loadBudgetAdmin==='function') loadBudgetAdmin(); }
 
   refreshMasterPendingBadges(); // ★ 탭 전환마다 결재 대기 배지 갱신
 }

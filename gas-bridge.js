@@ -475,9 +475,9 @@
         var hint = getHint(name).map(function (n) { return keyOf(n, cc); });
         return backend.run(function (tx) {
           var store = {};
-          var attempt = 0;
+          var attempt = 0;   // 처음 쓰는 시트마다 한 번씩 다시 실행 → 백업처럼 모든 시트를 읽는 일은 시트 수만큼 필요
           function step() {
-            if (++attempt > 40) throw new Error('시트를 불러오는 데 실패했습니다.');
+            if (++attempt > 300) throw new Error('시트를 불러오는 데 실패했습니다.');
             var ctx = new Ctx(store, cc), result, err = null;
             CUR = ctx;
             try { result = fn.apply(null, plain(args)); }

@@ -36,7 +36,7 @@
   // 선생님이 다른 학생을 고르면 지금 탭을 새로 불러옴 (app.js walletTeacherPick에서 부름)
   window.walletTabRefresh = function () { couponBadge(); if (current !== 'wt-book') loadTab(current); else refreshSnackBadge(); };
   // 용돈기입장을 열 때 (app.js initWalletPanel에서 부름)
-  window.walletTabsReset = function () { walletTab('wt-book'); refreshSnackBadge(); couponBadge(); };
+  window.walletTabsReset = function () { walletTab('wt-book'); refreshSnackBadge(); couponBadge(); if (window.budBadge) budBadge(target()); };
 
   function loadTab(id) {
     if (id === 'wt-hw') loadHomework();
@@ -50,6 +50,7 @@
     else if (id === 'wt-settle') loadSettle();
     else if (id === 'wt-lotto') { if (window.lotLoadWallet) lotLoadWallet('wt-lotto-box', target()); }
     else if (id === 'wt-level') { if (window.lvLoadWallet) lvLoadWallet('wt-level-box', target()); }
+    else if (id === 'wt-budget') { if (window.budLoadWallet) budLoadWallet(target()); }
   }
 
   // ======================================================================

@@ -3799,6 +3799,214 @@ function getMyLevel(classCode, studentNo) {
 }
 
 // ==========================================
+// [국고 예산 투표] 🗳️ 국고를 어디에 쓸지 학생이 제안하고 투표로 정하기 (#81)
+//  순서: propose(제안) → vote(투표) → result(개표) → done(국고에서 씀). 한 번에 한 투표만 진행
+//  - 비밀투표: 누가 투표했는지(voters)와 후보별 표 수(votes)를 따로 저장. 누가 무엇을 골랐는지는 저장하지 않음
+//    표 수는 개표 전에는 선생님에게도 보내지 않음
+//  - 한 사람 한 표, 바꿀 수 없음. 선생님(0번)은 투표하지 않음. 1등이 동점이면 결선 투표를 할 수 있음
+//  - 쓰기: 1등 후보만. 국고에 '지출'(승인)로 적음. 국고 잔액이 모자라면 쓸 수 없음
+//  - 저장: 시트 BudgetVotes [학급코드, JSON {rounds: [{id,title,limit,per,stage,date,items,voters,runoff}]}] (맨 뒤가 최근)
+//    items: {id, name, cost, why, sno, by, st: 'wait'|'ok'|'no', votes, out(결선에서 빠짐)}
+// ==========================================
+function _budLoad(ss, cc) {
+  var sh = ss.getSheetByName('BudgetVotes'), o = null;
+  if (sh) { var d = sh.getDataRange().getValues(); for (var i = 1; i < d.length; i++) if (cleanText(d[i][0]) === cc) { try { o = JSON.parse(String(d[i][1] || '{}')); } catch (e) {} break; } }
+  o = o || {}; o.rounds = o.rounds || [];
+  return o;
+}
+function _budSave(ss, cc, o) {
+  var sh = ss.getSheetByName('BudgetVotes'), json = JSON.stringify(o);
+  if (!sh) { sh = ss.insertSheet('BudgetVotes'); sh.appendRow(['학급코드', '투표JSON']); }
+  var d = sh.getDataRange().getValues();
+  for (var i = 1; i < d.length; i++) if (cleanText(d[i][0]) === cc) { sh.getRange(i + 1, 2).setValue(json); return; }
+  sh.appendRow([cc, json]);
+}
+function _budCur(o) { var r = o.rounds[o.rounds.length - 1]; return r && r.stage !== 'done' ? r : null; }
+function _budRun(r) { return r.items.filter(function (x) { return x.st === 'ok' && !x.out; }); }   // 지금 투표할 수 있는 후보
+function _budTop(r) {
+  var run = _budRun(r), max = run.reduce(function (m, x) { return Math.max(m, x.votes || 0); }, 0);
+  return max > 0 ? run.filter(function (x) { return (x.votes || 0) === max; }) : [];
+}
+function _budItem(r, id) { return r ? r.items.filter(function (x) { return x.id === String(id); })[0] : null; }
+function _budHistory(o) {
+  return o.rounds.filter(function (r) { return r.stage === 'done'; }).reverse().map(function (r) {
+    var w = _budItem(r, r.win) || {};
+    return { id: r.id, title: r.title, date: r.doneAt || r.date, name: w.name || '', cost: Number(w.cost) || 0, by: w.by || '', votes: w.votes || 0, voters: r.voters.length };
+  });
+}
+// 화면에 보낼 내용. 개표 전에는 표 수를 빼고, 투표가 끝나기 전에는 학생에게 제안한 사람을 알리지 않음
+function _budView(ss, cc, r, sno, teacher) {
+  if (!r) return null;
+  var open = r.stage === 'result', stu = _asmStudents(ss, cc), names = {}; stu.forEach(function (s) { names[s.no] = s.name; });
+  var top = open ? _budTop(r).map(function (x) { return x.id; }) : [];
+  var v = { id: r.id, title: r.title, limit: r.limit, per: r.per, stage: r.stage, date: r.date, runoff: r.runoff || 0,
+    total: stu.length, voted: r.voters.length, me: sno ? r.voters.indexOf(sno) > -1 : false, top: top,
+    items: r.items.filter(function (x) { return teacher || (x.st === 'ok' && !x.out) || (r.stage === 'propose' && sno && x.sno === sno); }).map(function (x) {
+      var i = { id: x.id, name: x.name, cost: x.cost, why: x.why, st: x.st, out: !!x.out, mine: !!sno && x.sno === sno };
+      if (teacher || open) i.by = x.by;
+      if (open) i.votes = x.votes || 0;
+      return i;
+    }) };
+  if (teacher) v.left = stu.filter(function (s) { return r.voters.indexOf(s.no) === -1; });
+  return v;
+}
+
+function getBudgetAdmin(classCode, byTeacher) {
+  try {
+    if (byTeacher !== true) return { success: false, msg: '예산 투표 관리는 선생님만 볼 수 있어요.' };
+    var ss = SpreadsheetApp.getActiveSpreadsheet(), cc = cleanText(classCode), o = _budLoad(ss, cc);
+    return { success: true, balance: getTreasuryStatus(cc).balance || 0, round: _budView(ss, cc, _budCur(o), '', true), history: _budHistory(o) };
+  } catch (e) { return { success: false, msg: e.message }; }
+}
+
+function getMyBudget(classCode, studentNo) {
+  try {
+    var ss = SpreadsheetApp.getActiveSpreadsheet(), cc = cleanText(classCode), o = _budLoad(ss, cc);
+    return { success: true, balance: getTreasuryStatus(cc).balance || 0, round: _budView(ss, cc, _budCur(o), cleanText(String(studentNo || '')), false), history: _budHistory(o) };
+  } catch (e) { return { success: false, msg: e.message }; }
+}
+
+// 새 투표 열기 (제안 받기 시작). {title, limit: 예산 한도, per: 한 사람이 낼 수 있는 제안 수}
+function startBudget(classCode, roundJson, byTeacher) {
+  try {
+    if (byTeacher !== true) return { success: false, msg: '투표는 선생님만 열 수 있어요.' };
+    var f = JSON.parse(roundJson || '{}'), ss = SpreadsheetApp.getActiveSpreadsheet(), cc = cleanText(classCode), o = _budLoad(ss, cc);
+    var title = String(f.title || '').trim().slice(0, 40), limit = Number(f.limit), per = Number(f.per), bal = getTreasuryStatus(cc).balance || 0;
+    if (_budCur(o)) return { success: false, msg: '아직 끝나지 않은 투표가 있어요. 먼저 마무리해 주세요.' };
+    if (!title) return { success: false, msg: '투표 이름을 적어 주세요. (예: 12월 우리 반 국고 쓰기)' };
+    if (!(limit >= 1 && Math.floor(limit) === limit)) return { success: false, msg: '쓸 수 있는 예산을 1 이상의 자연수로 적어 주세요.' };
+    if (limit > bal) return { success: false, msg: '국고에 있는 돈보다 많이 쓸 수 없어요. (국고 ' + bal.toLocaleString() + ' 머니)' };
+    if (!(per >= 1 && per <= 5 && Math.floor(per) === per)) return { success: false, msg: '한 사람이 낼 수 있는 제안은 1~5개로 정해 주세요.' };
+    o.rounds.push({ id: _asmId('b'), title: title, limit: limit, per: per, stage: 'propose', date: getTodayStr(), items: [], voters: [], runoff: 0 });
+    _budSave(ss, cc, o);
+    return { success: true, msg: '💡 "' + title + '" 제안 받기를 시작했어요!\n학생은 국민 → 🗳️ 예산 투표에서 제안할 수 있어요.' };
+  } catch (e) { return { success: false, msg: e.message }; }
+}
+
+// 제안 내기. 선생님이 내면 바로 후보가 되고, 0 머니(국고에 모아 두기)도 낼 수 있음
+function addBudgetItem(classCode, studentNo, itemJson, byTeacher) {
+  try {
+    var f = JSON.parse(itemJson || '{}'), t = byTeacher === true, ss = SpreadsheetApp.getActiveSpreadsheet(), cc = cleanText(classCode), sno = t ? '' : cleanText(String(studentNo || ''));
+    var o = _budLoad(ss, cc), r = _budCur(o), name = String(f.name || '').trim().slice(0, 30), why = String(f.why || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 80), cost = f.cost === '' || f.cost == null ? NaN : Number(f.cost);
+    if (!r || r.stage !== 'propose') return { success: false, msg: '지금은 제안을 받는 때가 아니에요.' };
+    if (!name) return { success: false, msg: '무엇을 하고 싶은지 적어 주세요.' };
+    if (!(cost >= (t ? 0 : 1) && Math.floor(cost) === cost)) return { success: false, msg: '필요한 돈을 ' + (t ? '0' : '1') + ' 이상의 자연수로 적어 주세요.' };
+    if (cost > r.limit) return { success: false, msg: '이번 예산은 ' + r.limit.toLocaleString() + ' 머니까지예요. 금액을 줄여 주세요.' };
+    if (r.items.some(function (x) { return x.st !== 'no' && x.name.replace(/\s/g, '') === name.replace(/\s/g, ''); })) return { success: false, msg: '똑같은 제안이 이미 있어요. 다른 생각을 적어 주세요.' };
+    if (r.items.length >= 100) return { success: false, msg: '제안이 너무 많아요. 선생님께 말씀드려 주세요.' };
+    var by = '선생님';
+    if (!t) {
+      var me = _asmStudents(ss, cc).filter(function (s) { return s.no === sno; })[0];
+      if (!me) return { success: false, msg: '학생 정보를 찾을 수 없어요.' };
+      if (r.items.filter(function (x) { return x.sno === sno; }).length >= r.per) return { success: false, msg: '한 사람이 ' + r.per + '개까지 제안할 수 있어요.' };
+      by = me.no + '번 ' + me.name;
+    }
+    r.items.push({ id: _asmId('i'), name: name, cost: cost, why: why, sno: sno, by: by, st: t ? 'ok' : 'wait', votes: 0 });
+    _budSave(ss, cc, o);
+    return { success: true, msg: t ? '후보에 넣었어요.' : '💡 제안을 냈어요! 선생님이 확인하면 투표 후보가 돼요.' };
+  } catch (e) { return { success: false, msg: e.message }; }
+}
+
+// 학생이 낸 제안 거두기 (선생님이 확인하기 전까지)
+function withdrawBudgetItem(classCode, studentNo, itemId) {
+  try {
+    var ss = SpreadsheetApp.getActiveSpreadsheet(), cc = cleanText(classCode), sno = cleanText(String(studentNo || '')), o = _budLoad(ss, cc), r = _budCur(o), x = _budItem(r, itemId);
+    if (!x || !sno || x.sno !== sno) return { success: false, msg: '내가 낸 제안을 찾을 수 없어요. 새로고침해 주세요.' };
+    if (r.stage !== 'propose' || x.st !== 'wait') return { success: false, msg: '선생님이 이미 확인한 제안은 거둘 수 없어요.' };
+    r.items = r.items.filter(function (y) { return y !== x; });
+    _budSave(ss, cc, o);
+    return { success: true, msg: '제안을 거두었어요.' };
+  } catch (e) { return { success: false, msg: e.message }; }
+}
+
+// 선생님이 제안 확인하기. act: 'ok' 후보로 | 'no' 빼기 | 'cost' 금액 고치기(value)
+function reviewBudgetItem(classCode, itemId, act, value, byTeacher) {
+  try {
+    if (byTeacher !== true) return { success: false, msg: '제안은 선생님만 확인할 수 있어요.' };
+    var ss = SpreadsheetApp.getActiveSpreadsheet(), cc = cleanText(classCode), o = _budLoad(ss, cc), r = _budCur(o), x = _budItem(r, itemId);
+    if (!x) return { success: false, msg: '제안을 찾을 수 없어요. 새로고침해 주세요.' };
+    if (r.stage !== 'propose') return { success: false, msg: '투표를 시작한 뒤에는 후보를 바꿀 수 없어요.' };
+    if (act === 'cost') {
+      var c = value === '' || value == null ? NaN : Number(value);
+      if (!(c >= 0 && Math.floor(c) === c)) return { success: false, msg: '금액을 0 이상의 자연수로 적어 주세요.' };
+      if (c > r.limit) return { success: false, msg: '이번 예산은 ' + r.limit.toLocaleString() + ' 머니까지예요.' };
+      x.cost = c;
+    } else if (act === 'ok' || act === 'no') x.st = act;
+    else return { success: false, msg: '알 수 없는 요청이에요.' };
+    _budSave(ss, cc, o);
+    return { success: true, msg: act === 'ok' ? '"' + x.name + '" 후보로 올렸어요.' : act === 'no' ? '"' + x.name + '" 후보에서 뺐어요.' : '금액을 고쳤어요.' };
+  } catch (e) { return { success: false, msg: e.message }; }
+}
+
+// 다음 단계로. to: 'vote' 투표 시작 | 'result' 개표 | 'runoff' 동점 후보만 다시 투표 | 'cancel' 투표 없던 일로
+function setBudgetStage(classCode, to, byTeacher) {
+  try {
+    if (byTeacher !== true) return { success: false, msg: '투표 진행은 선생님만 할 수 있어요.' };
+    var ss = SpreadsheetApp.getActiveSpreadsheet(), cc = cleanText(classCode), o = _budLoad(ss, cc), r = _budCur(o), msg;
+    if (!r) return { success: false, msg: '진행 중인 투표가 없어요. 새로고침해 주세요.' };
+    if (to === 'vote' && r.stage === 'propose') {
+      if (_budRun(r).length < 2) return { success: false, msg: '후보가 2개 이상 있어야 투표를 시작할 수 있어요.' };
+      r.items.forEach(function (x) { if (x.st === 'wait') x.st = 'no'; });
+      r.stage = 'vote'; msg = '🗳️ 투표를 시작했어요!';
+    } else if (to === 'result' && r.stage === 'vote') {
+      if (!r.voters.length) return { success: false, msg: '아직 투표한 학생이 없어요.' };
+      r.stage = 'result'; msg = '🎉 개표했어요! 결과를 확인해 보세요.';
+    } else if (to === 'runoff' && r.stage === 'result') {
+      var top = _budTop(r); if (top.length < 2) return { success: false, msg: '1등이 동점일 때만 결선 투표를 할 수 있어요.' };
+      r.items.forEach(function (x) { if (top.indexOf(x) === -1) x.out = true; x.votes = 0; });
+      r.voters = []; r.runoff = (r.runoff || 0) + 1; r.stage = 'vote'; msg = '🔁 동점 후보 ' + top.length + '개로 결선 투표를 시작했어요!';
+    } else if (to === 'cancel') { o.rounds.pop(); msg = '투표를 없던 일로 했어요.'; }
+    else return { success: false, msg: '지금은 할 수 없어요. 새로고침해 주세요.' };
+    _budSave(ss, cc, o);
+    return { success: true, msg: msg };
+  } catch (e) { return { success: false, msg: e.message }; }
+}
+
+function voteBudget(classCode, studentNo, itemId) {
+  try {
+    var ss = SpreadsheetApp.getActiveSpreadsheet(), cc = cleanText(classCode), sno = cleanText(String(studentNo || '')), o = _budLoad(ss, cc), r = _budCur(o);
+    if (!r || r.stage !== 'vote') return { success: false, msg: '지금은 투표하는 때가 아니에요.' };
+    if (!_asmStudents(ss, cc).some(function (s) { return s.no === sno; })) return { success: false, msg: '투표는 우리 반 학생만 할 수 있어요.' };
+    if (r.voters.indexOf(sno) > -1) return { success: false, already: true, msg: '이미 투표했어요. 한 사람이 한 표만 낼 수 있어요.' };
+    var x = _budRun(r).filter(function (y) { return y.id === String(itemId); })[0];
+    if (!x) return { success: false, msg: '이 후보에는 투표할 수 없어요. 새로고침해 주세요.' };
+    x.votes = (x.votes || 0) + 1;
+    r.voters.push(sno); r.voters.sort(function (a, b) { return Number(a) - Number(b); });   // 투표한 순서도 남기지 않음
+    _budSave(ss, cc, o);
+    return { success: true, msg: '🗳️ 투표했어요! 소중한 한 표 고마워요.' };
+  } catch (e) { return { success: false, msg: e.message }; }
+}
+
+// 뽑힌 일에 국고 쓰기 (국고 지출로 기록하고 투표를 마침)
+function spendBudget(classCode, itemId, byTeacher) {
+  try {
+    if (byTeacher !== true) return { success: false, msg: '국고는 선생님만 쓸 수 있어요.' };
+    var ss = SpreadsheetApp.getActiveSpreadsheet(), cc = cleanText(classCode), o = _budLoad(ss, cc), r = _budCur(o), today = getTodayStr();
+    if (!r || r.stage !== 'result') return { success: false, msg: '개표한 투표가 없어요. 새로고침해 주세요.' };
+    var x = _budTop(r).filter(function (y) { return y.id === String(itemId); })[0];
+    if (!x) return { success: false, msg: '가장 많은 표를 받은 후보만 고를 수 있어요.' };
+    var bal = getTreasuryStatus(cc).balance || 0;
+    if (x.cost > bal) return { success: false, msg: '국고에 돈이 모자라요. (필요한 돈 ' + x.cost.toLocaleString() + ' 머니 · 국고 ' + bal.toLocaleString() + ' 머니)' };
+    if (x.cost > 0) getOrCreateTreasurySheet(ss).appendRow([cc, today, '[예산 투표] ' + x.name, '지출', x.cost, '승인', '교사', today]);
+    r.stage = 'done'; r.win = x.id; r.doneAt = today;
+    _budSave(ss, cc, o);
+    return { success: true, msg: '🏛️ "' + x.name + '" 확정!\n' + (x.cost > 0 ? '국고에서 ' + x.cost.toLocaleString() + ' 머니 사용 · 남은 국고 ' + (bal - x.cost).toLocaleString() + ' 머니' : '국고를 쓰지 않고 모아 둬요.') };
+  } catch (e) { return { success: false, msg: e.message }; }
+}
+
+// 지난 투표 기록 지우기 (국고 지출 기록은 그대로)
+function deleteBudgetRound(classCode, roundId, byTeacher) {
+  try {
+    if (byTeacher !== true) return { success: false, msg: '기록은 선생님만 지울 수 있어요.' };
+    var ss = SpreadsheetApp.getActiveSpreadsheet(), cc = cleanText(classCode), o = _budLoad(ss, cc), n = o.rounds.length;
+    o.rounds = o.rounds.filter(function (r) { return !(r.stage === 'done' && r.id === String(roundId)); });
+    if (o.rounds.length === n) return { success: false, msg: '기록을 찾을 수 없어요. 새로고침해 주세요.' };
+    _budSave(ss, cc, o);
+    return { success: true, msg: '투표 기록을 지웠어요. (국고에서 쓴 돈은 그대로예요)' };
+  } catch (e) { return { success: false, msg: e.message }; }
+}
+
+// ==========================================
 // [백업] 학급 자료 백업·되돌리기 (#78)
 //  exportClassBackup: 이 학급의 모든 시트를 JSON으로 돌려줌 (화면이 파일로 저장)
 //  importClassBackup: 그 파일 내용으로 이 학급 시트를 통째로 바꿈 (공용 시트 Teachers·Classes·SiteSettings는 건드리지 않음)
@@ -3808,7 +4016,7 @@ var BACKUP_SHEETS = ['Students', 'Transactions', 'Deposits', 'BankSettings', 'De
   'RealEstate', 'RentDebts', 'SeatMap', 'StockMarket', 'StockHoldings', 'SalaryTable', 'StudentOrder', 'CurrencySettings',
   'CreditPending', 'CreditGradeSettings', 'CreditCoupons', 'CreditCouponSettings', 'Homework', 'HomeworkStatus', 'HomeworkCreditSettings',
   'WholesaleItems', 'WholesaleSales', 'WholesaleStock', 'WholesaleCorpTax', 'FineLaw', 'FineRequests', 'Avatars', 'AvatarPrices',
-  'SnackMenu', 'SnackRequests', 'Newsroom', 'DonationSettings', 'MonthSettle', 'Lottery', 'Assessments'];
+  'SnackMenu', 'SnackRequests', 'Newsroom', 'DonationSettings', 'MonthSettle', 'Lottery', 'Assessments', 'BudgetVotes'];
 
 function exportClassBackup(classCode, byTeacher) {
   try {
@@ -3948,6 +4156,14 @@ function _studentLeave(ss, cc, sno, apply, toTreasury) {
     ao.tests.forEach(function (t) { if (t.scores) delete t.scores[sno]; });
     ao.awards = ao.awards.filter(function (a) { return a.sno !== sno; }); delete ao.paid[sno]; _asmSave(ss, cc, ao);
   }
+  if (ss.getSheetByName('BudgetVotes')) {   // 예산 투표: 확인 전 제안은 빼고, 나머지는 번호만 떼어 냄 (비밀투표라 이미 낸 표는 뺄 수 없음)
+    var bo = _budLoad(ss, cc);
+    bo.rounds.forEach(function (r) {
+      r.items = r.items.filter(function (x) { return !(x.sno === sno && x.st === 'wait'); });
+      r.items.forEach(function (x) { if (x.sno === sno) x.sno = ''; });
+    });
+    _budSave(ss, cc, bo);
+  }
   if (st && st.tips && st.tips.length) { st.tips = st.tips.filter(function (t) { return cleanText(String(t.sno)) !== sno; }); _stockSave(cc, st); }
   if (ss.getSheetByName('SeatMap')) {
     try {
@@ -4034,7 +4250,7 @@ function resetClassEconomy(classCode) {
     var hwStCnt    = _clearSheetForClass('HomeworkStatus', cc);
     _clearSheetForClass('Newsroom', cc);   // 뉴스룸 속보도 해제
     _clearSheetForClass('RentDebts', cc);  // 연체 월세
-    ['StockHoldings', 'SnackRequests', 'FineRequests', 'CreditCoupons'].forEach(function (n) { _clearSheetForClass(n, cc); });   // 가진 주식 · 간식 신청 · 벌금 청구 · 구제 쿠폰
+    ['StockHoldings', 'SnackRequests', 'FineRequests', 'CreditCoupons', 'BudgetVotes'].forEach(function (n) { _clearSheetForClass(n, cc); });   // 가진 주식 · 간식 신청 · 벌금 청구 · 구제 쿠폰
     if (ss.getSheetByName('Lottery')) { var lo = _lotLoad(ss, cc); _lotSave(ss, cc, { cfg: lo.cfg }); }
     if (ss.getSheetByName('Assessments')) { var ao = _asmLoad(ss, cc); _asmSave(ss, cc, { cfg: ao.cfg, tests: [], awards: [], paid: {} }); }   // 평가·레벨 (과목·레벨 설정은 유지)          // 산 복권 · 받던 연금 (금액 설정은 유지)
     if (ss.getSheetByName('MonthSettle')) { var mo = _msLoad(ss, cc); mo.done = {}; _msSave(ss, cc, mo); }       // 정산 기록 (기준은 유지)

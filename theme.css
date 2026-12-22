@@ -1842,3 +1842,84 @@ body:has(#view-master-dashboard.active) ::-webkit-scrollbar-thumb{ border-color:
 .asm-r.no{background:#FFE4E6;color:#BE123C}
 .asm-r.re{background:#FEF3C7;color:#92400E}
 .asm-dnone{margin-top:8px;font-size:14px;color:#64748B;line-height:1.5}
+
+/* ✨ 새 기능 알림 (schools.js) */
+#update-banner{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:9000;display:flex;align-items:center;gap:10px;max-width:calc(100vw - 24px);box-sizing:border-box;background:#1D4ED8;color:#fff;border-radius:999px;padding:10px 12px 10px 20px;font-size:17px;box-shadow:0 8px 24px rgba(29,78,216,.35)}
+#update-banner button{border:0;border-radius:999px;font-family:inherit;cursor:pointer}
+#update-banner .ub-go{background:#FDE047;color:#1E293B;font-size:16px;padding:8px 16px;white-space:nowrap}
+#update-banner .ub-x{background:transparent;color:#fff;font-size:16px;padding:8px}
+
+/* 🗳️ 국고 예산 투표 (budget.js) */
+.bud-hero{background:linear-gradient(135deg,#DBEAFE,#FEF3C7);border:2px solid #BFDBFE;border-radius:22px;padding:18px 20px;margin-bottom:12px}
+.bud-ti{font-family:'Jua',sans-serif;font-size:26px;color:#1E3A8A;margin-bottom:8px;overflow-wrap:anywhere}
+.bud-ti em{font-style:normal;font-size:15px;background:#DB2777;color:#fff;border-radius:999px;padding:3px 12px;vertical-align:middle}
+.bud-money{display:flex;flex-wrap:wrap;gap:8px}
+.bud-money span{background:#fff;border:1.5px solid #E2E8F0;border-radius:999px;padding:6px 14px;font-size:15px;color:#475569}
+.bud-money b{color:#1D4ED8;font-size:17px}
+.bud-steps{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:16px}
+.bud-step{display:flex;align-items:center;justify-content:center;gap:6px;border-radius:14px;padding:9px 4px;font-size:16px;background:#F1F5F9;color:#64748B}
+.bud-step.old{background:#DCFCE7;color:#166534}
+.bud-step.now{background:#1D4ED8;color:#fff}
+.bud-form{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px;margin:12px 0}
+.bud-form label{display:flex;flex-direction:column;gap:4px;font-size:14px;color:#475569;flex:1 1 170px;min-width:0}
+.bud-form label.wide{flex-basis:100%}
+.bud-form input,.bud-form select{width:100%;box-sizing:border-box;padding:10px 12px;border:2px solid #CBD5E1;border-radius:12px;font-size:17px;font-family:inherit;background:#fff}
+.bud-form input:focus,.bud-form select:focus{outline:none;border-color:#2563EB}
+.bud-big{border:0;border-radius:16px;background:#2563EB;color:#fff;font-family:'Jua',sans-serif;font-size:19px;padding:12px 24px;cursor:pointer;transition:transform .15s}
+.bud-big.go{background:#047857}
+.bud-big:hover:not(:disabled){transform:translateY(-2px)}
+.bud-big:disabled{background:#E2E8F0;color:#64748B;cursor:not-allowed}
+.bud-big:focus-visible,.bud-card:focus-visible{outline:3px solid #F59E0B;outline-offset:2px}
+.bud-hint{font-size:15px;color:#64748B;margin:8px 0 14px}
+.bud-list,.bud-hist,.bud-res{display:grid;gap:8px;margin-bottom:14px}
+.bud-it,.bud-h{display:flex;align-items:center;flex-wrap:wrap;gap:10px;border:1.5px solid #E2E8F0;border-radius:14px;padding:10px 12px;background:#fff}
+.bud-it.ok{border-color:#86EFAC;background:#F0FDF4}
+.bud-it.no{background:#F8FAFC}
+.bud-it.no .bud-it-t b{text-decoration:line-through;color:#64748B}
+.bud-st{font-size:13px;border-radius:999px;padding:4px 10px;background:#FEF3C7;color:#92400E;white-space:nowrap}
+.bud-it.ok .bud-st{background:#DCFCE7;color:#166534}
+.bud-it.no .bud-st{background:#E2E8F0;color:#475569}
+.bud-it-t,.bud-h-t{flex:1;min-width:150px;overflow-wrap:anywhere}
+.bud-it-t b,.bud-h-t b{font-size:17px;color:#1E293B}
+.bud-it-t small,.bud-h-t small{display:block;font-size:13px;color:#64748B}
+.bud-cost{border:0;background:#EFF6FF;color:#1D4ED8;border-radius:10px;padding:6px 10px;font-size:15px;font-family:inherit;white-space:nowrap}
+button.bud-cost{cursor:pointer}
+.bud-h-i{font-size:26px}
+.bud-h-c{font-size:17px;color:#BE123C;white-space:nowrap}
+.bud-more{margin-bottom:16px;border:2px dashed #CBD5E1;border-radius:14px;padding:10px 14px}
+.bud-more summary{cursor:pointer;font-size:16px;color:#1D4ED8}
+.bud-more .asm-note{margin-top:10px}
+.bud-turn{font-size:17px;color:#334155;margin-bottom:12px}
+.bud-turn b{color:#1D4ED8;font-size:21px}
+.bud-bar{height:16px;background:#E2E8F0;border-radius:999px;overflow:hidden;margin-top:6px}
+.bud-bar i{display:block;height:100%;background:#3B82F6;border-radius:999px;transform-origin:left;animation:budGrow .9s ease-out}
+@keyframes budGrow{from{transform:scaleX(0)}}
+.bud-r{border:2px solid #E2E8F0;border-radius:16px;padding:12px 14px;background:#fff}
+.bud-r.win{border-color:#F59E0B;background:#FFFBEB}
+.bud-r.win .bud-bar i{background:#F59E0B}
+.bud-r-h{display:flex;justify-content:space-between;gap:10px;font-size:19px;color:#1E293B}
+.bud-r-h span{overflow-wrap:anywhere;min-width:0}
+.bud-r-h>b{white-space:nowrap}
+.bud-r-h small{display:block;font-size:13px;color:#64748B;font-weight:400}
+.bud-r-h>b small{display:inline}
+.bud-tie{background:#FCE7F3;color:#9D174D;border-radius:14px;padding:10px 14px;font-size:18px;margin-bottom:10px}
+.bud-chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.bud-chips span{background:#EFF6FF;color:#1E3A8A;border-radius:999px;padding:7px 14px;font-size:15px}
+.bud-btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+.bud-all{font-size:19px;color:#047857}
+.bud-cancel{margin-top:20px;text-align:right}
+.bud-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;margin-bottom:16px}
+.bud-card{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:6px;text-align:left;border:3px solid #E2E8F0;border-top:10px solid var(--c);border-radius:20px;background:#fff;padding:16px;font-family:'Jua',sans-serif;color:#1E293B;cursor:pointer;transition:transform .15s;overflow-wrap:anywhere;min-width:0}
+.bud-card:hover:not(:disabled){transform:translateY(-3px)}
+.bud-card:disabled{cursor:default}
+.bud-card b{font-size:22px;font-weight:400}
+.bud-card small{font-size:15px;color:#475569;flex:1}
+.bud-card .bud-no{font-size:16px;color:var(--c)}
+.bud-card .bud-pr{font-size:18px;color:var(--c)}
+.bud-card.on{border-color:var(--c);background:#FFFBEB}
+.bud-card.on:after{content:'✔';position:absolute;top:8px;right:12px;width:32px;height:32px;line-height:32px;text-align:center;border-radius:50%;background:var(--c);color:#fff;font-size:18px}
+.bud-done{display:flex;flex-direction:column;align-items:center;gap:4px;padding:20px 10px;color:#475569;font-size:16px;text-align:center}
+.bud-done div{font-size:52px}
+.bud-done b{font-family:'Jua',sans-serif;font-size:25px;color:#047857}
+@media(max-width:480px){.bud-step{flex-direction:column;gap:0;font-size:14px}.bud-ti{font-size:22px}.bud-big{width:100%}}
+@media(prefers-reduced-motion:reduce){.bud-bar i{animation:none}.bud-big,.bud-card{transition:none}}
